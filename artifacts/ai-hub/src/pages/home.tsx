@@ -4,6 +4,7 @@ import { ArrowRight, Users, Radio, MessageSquare, TrendingUp, AlertCircle, Activ
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { FeedCard } from "@/components/feed-card";
+import { JourneyGrid } from "@/components/journey-grid";
 import { InterviewCard, type InterviewItem } from "@/components/interview-card";
 import { useState, useEffect, useRef } from "react";
 import { PREDICTIONS, computeComposite } from "@/lib/agi";
@@ -381,6 +382,38 @@ export default function Home() {
             </div>
           </>
         )}
+      </section>
+
+      {/* AI Marauder's Map Section */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between border-b border-border/50 pb-2">
+          <h2 className="text-xl font-bold font-mono text-foreground flex items-center gap-2">
+            <Activity className="h-5 w-5 text-primary" />
+            AI_MARAUDER'S_MAP
+          </h2>
+          <Link href="/my-journey" className="text-sm font-mono text-muted-foreground hover:text-primary transition-colors flex items-center gap-1">
+            SEE_FULL_MAP <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <div className="border border-border/40 bg-card/20 p-6 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold font-mono">Where are you on the AI map?</h3>
+              <p className="text-xs font-mono text-muted-foreground">5 levels · 6 access modes · 30 tools you can try today</p>
+            </div>
+          </div>
+          <div className="relative">
+            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-background/80 pointer-events-none z-10" />
+            <div className="max-h-[500px] overflow-hidden">
+              <JourneyGrid />
+            </div>
+          </div>
+          <div className="flex justify-center">
+            <Link href="/my-journey" className="inline-flex items-center gap-2 rounded-none border border-primary bg-primary/10 px-6 py-2.5 text-sm font-mono text-primary hover:bg-primary/20 transition-colors">
+              START_MY_AI_JOURNEY →
+            </Link>
+          </div>
+        </div>
       </section>
 
       {/* Featured Grid */}

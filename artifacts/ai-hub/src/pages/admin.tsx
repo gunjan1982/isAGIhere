@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { useUser, Show } from "@clerk/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
   ShieldCheck, Users, Eye, TrendingUp, LogIn, Loader2,
   Calendar, UserCheck, BarChart2, Activity, RefreshCw, ExternalLink,
-  Inbox, CheckCircle, XCircle, Mail, Send, FlaskConical
+  Inbox, CheckCircle, XCircle, Mail, Send, FlaskConical,
+  Plus, Save, Radio, MessageSquare, Star, Film
 } from "lucide-react";
 import { useState } from "react";
 
@@ -35,6 +35,55 @@ interface PagesData {
   allTime: { path: string; views: number }[];
   last7: { path: string; views: number }[];
   daily: { day: string; views: string; sessions: string }[];
+}
+
+interface ContentPerson {
+  id: number;
+  name: string;
+  role: string;
+  organization: string | null;
+  category: string;
+  imageUrl: string | null;
+  isSpotlight: boolean | null;
+  youtubeChannelId: string | null;
+  youtubeHandle: string | null;
+}
+
+interface ContentSource {
+  id: number;
+  name: string;
+  type: string;
+  description: string | null;
+  url: string | null;
+  host: string | null;
+  bestFor: string | null;
+  isHighSignal: boolean | null;
+  youtubeChannelId: string | null;
+  isInterviewChannel: boolean | null;
+}
+
+interface ContentCommunity {
+  id: number;
+  name: string;
+  platform: string;
+  memberCount: string | null;
+  description: string | null;
+  url: string | null;
+  bestFor: string | null;
+}
+
+interface ContentOpsData {
+  counts: {
+    people: number;
+    sources: number;
+    communities: number;
+    feedItems: number;
+  };
+  lastRefreshedAt: string | null;
+  people: ContentPerson[];
+  sources: ContentSource[];
+  communities: ContentCommunity[];
+  recentFeed: Array<{ id: number; title: string; sourceName: string | null; publishedAt: string | null }>;
 }
 
 const PAGE_LABELS: Record<string, string> = {
@@ -71,6 +120,94 @@ function timeAgo(ms: number | null): string {
 
 function fmtDate(ms: number): string {
   return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function isoTimeAgo(value: string | null): string {
+  if (!value) return "NO_SIGNAL_FOUND";
+  return timeAgo(new Date(value).getTime());
+}
+
+async function adminRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers ?? {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "REQUEST_FAILED");
+  return data;
+}
+
+function AdminInput({
+  label, value, onChange, placeholder, type = "text"
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  type?: string;
+}) {
+  return (
+    <label className="space-y-1.5 block">
+      <span className="text-[9px] font-mono tracking-widest text-muted-foreground">{label}</span>
+      <input
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full bg-secondary/20 border border-border/50 px-3 py-2 text-xs font-mono text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/50"
+      />
+    </label>
+  );
+}
+
+function AdminSelect({
+  label, value, onChange, options
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+}) {
+  return (
+    <label className="space-y-1.5 block">
+      <span className="text-[9px] font-mono tracking-widest text-muted-foreground">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full bg-secondary/20 border border-border/50 px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:border-primary/50"
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>{option.toUpperCase()}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function AdminToggle({
+  label, checked, onChange, disabled
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="inline-flex items-center gap-2 text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-3.5 w-3.5 accent-primary"
+      />
+      {label}
+    </label>
+  );
 }
 
 function StatCard({
@@ -148,7 +285,7 @@ function AdminDashboard() {
         return res.json();
       },
       refetchInterval: 60_000,
-      retry: 3,
+      retry: (_failureCount, error: any) => ![401, 403].includes(error?.status),
       retryDelay: 1500,
     });
 
@@ -197,18 +334,18 @@ function AdminDashboard() {
   // Auth not ready yet — happens briefly after page load; retries automatically
   if (isNotAuthed) {
     return (
-      <div className="border border-border/40 bg-secondary/10 p-12 flex flex-col items-center gap-4 text-center">
-        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+      <div className="border border-border/50 bg-secondary/10 p-12 flex flex-col items-center gap-6 text-center">
+        <LogIn className="h-12 w-12 text-muted-foreground/30" />
         <div className="space-y-2">
-          <p className="font-mono font-bold">ESTABLISHING_SESSION...</p>
-          <p className="text-sm text-muted-foreground font-mono">Waiting for authentication. This refreshes automatically.</p>
+          <p className="font-mono font-bold">SIGN_IN_REQUIRED</p>
+          <p className="text-sm text-muted-foreground font-mono">Admin data is only visible after signing in as gunjan1982@gmail.com.</p>
         </div>
-        <button
-          onClick={() => refetchOverview()}
-          className="text-xs font-mono text-primary border border-primary/30 px-4 py-1.5 hover:bg-primary/10 transition-colors"
+        <Link
+          href="/sign-in"
+          className="bg-primary text-primary-foreground font-mono text-sm px-5 py-2 hover:bg-primary/90 transition-colors"
         >
-          RETRY_NOW
-        </button>
+          SIGN_IN
+        </Link>
       </div>
     );
   }
@@ -387,6 +524,9 @@ function AdminDashboard() {
         </section>
       )}
 
+      {/* ── Content Ops ── */}
+      <ContentOpsPanel />
+
       {/* ── Weekly Digest ── */}
       <DigestPanel />
 
@@ -394,6 +534,393 @@ function AdminDashboard() {
       <SubmissionsPanel />
 
     </div>
+  );
+}
+
+function ContentOpsPanel() {
+  const qc = useQueryClient();
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshingInterviews, setRefreshingInterviews] = useState(false);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [sourceForm, setSourceForm] = useState({
+    name: "",
+    type: "newsletter",
+    url: "",
+    description: "",
+    host: "",
+    bestFor: "",
+    youtubeChannelId: "",
+    isHighSignal: true,
+    isInterviewChannel: false,
+  });
+  const [communityForm, setCommunityForm] = useState({
+    name: "",
+    platform: "reddit",
+    url: "",
+    memberCount: "",
+    description: "",
+    bestFor: "",
+  });
+
+  const { data, isLoading, refetch } = useQuery<ContentOpsData>({
+    queryKey: ["admin-content"],
+    queryFn: () => adminRequest<ContentOpsData>("/api/admin/content"),
+  });
+
+  async function refreshFeed() {
+    setRefreshing(true);
+    setMessage("");
+    setError("");
+    try {
+      const result = await adminRequest<{ fetched: number; message: string }>("/api/admin/feed/refresh", { method: "POST" });
+      setMessage(result.message);
+      await Promise.all([refetch(), qc.invalidateQueries({ queryKey: ["admin-overview"] })]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "REFRESH_FAILED");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function refreshInterviews() {
+    setRefreshingInterviews(true);
+    setMessage("");
+    setError("");
+    try {
+      const result = await adminRequest<{ fetchedPeople: number; fetchedChannels: number; summarized: number }>("/api/admin/interviews/refresh", { method: "POST" });
+      setMessage(`INTERVIEWS_REFRESHED — PEOPLE_${result.fetchedPeople} CHANNELS_${result.fetchedChannels} SUMMARIZED_${result.summarized}`);
+      await refetch();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "INTERVIEW_REFRESH_FAILED");
+    } finally {
+      setRefreshingInterviews(false);
+    }
+  }
+
+  async function createSource() {
+    setSavingId("source-new");
+    setMessage("");
+    setError("");
+    try {
+      await adminRequest("/api/admin/sources", {
+        method: "POST",
+        body: JSON.stringify(sourceForm),
+      });
+      setSourceForm({
+        name: "",
+        type: sourceForm.type,
+        url: "",
+        description: "",
+        host: "",
+        bestFor: "",
+        youtubeChannelId: "",
+        isHighSignal: true,
+        isInterviewChannel: false,
+      });
+      setMessage("SOURCE_ADDED");
+      await refetch();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "SOURCE_CREATE_FAILED");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function createCommunity() {
+    setSavingId("community-new");
+    setMessage("");
+    setError("");
+    try {
+      await adminRequest("/api/admin/communities", {
+        method: "POST",
+        body: JSON.stringify(communityForm),
+      });
+      setCommunityForm({
+        name: "",
+        platform: communityForm.platform,
+        url: "",
+        memberCount: "",
+        description: "",
+        bestFor: "",
+      });
+      setMessage("COMMUNITY_ADDED");
+      await refetch();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "COMMUNITY_CREATE_FAILED");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function patchSource(source: ContentSource, patch: Partial<ContentSource>) {
+    setSavingId(`source-${source.id}`);
+    setMessage("");
+    setError("");
+    try {
+      await adminRequest(`/api/admin/sources/${source.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      setMessage("SOURCE_UPDATED");
+      await refetch();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "SOURCE_UPDATE_FAILED");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function patchPerson(person: ContentPerson, patch: Partial<ContentPerson>) {
+    setSavingId(`person-${person.id}`);
+    setMessage("");
+    setError("");
+    try {
+      await adminRequest(`/api/admin/people/${person.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      setMessage("PERSON_UPDATED");
+      await refetch();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "PERSON_UPDATE_FAILED");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function patchCommunity(community: ContentCommunity, patch: Partial<ContentCommunity>) {
+    setSavingId(`community-${community.id}`);
+    setMessage("");
+    setError("");
+    try {
+      await adminRequest(`/api/admin/communities/${community.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      setMessage("COMMUNITY_UPDATED");
+      await refetch();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "COMMUNITY_UPDATE_FAILED");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  const highSignalSources = data?.sources.filter((source) => source.isHighSignal).slice(0, 8) ?? [];
+  const youtubeSources = data?.sources.filter((source) => source.type === "youtube").slice(0, 8) ?? [];
+  const spotlightPeople = data?.people.filter((person) => person.isSpotlight).slice(0, 8) ?? [];
+  const recentCommunities = data?.communities.slice(0, 8) ?? [];
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border/40 pb-2">
+        <h2 className="font-mono text-xs font-bold tracking-widest text-primary flex items-center gap-2">
+          <Activity className="h-3.5 w-3.5" /> CONTENT_OPS
+        </h2>
+        <button
+          onClick={refreshFeed}
+          disabled={refreshing}
+          className="inline-flex items-center justify-center gap-1.5 text-xs font-mono bg-primary text-primary-foreground hover:bg-primary/90 px-3 py-2 transition-colors disabled:opacity-40"
+        >
+          {refreshing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+          REFRESH_FEED_NOW
+        </button>
+        <button
+          onClick={refreshInterviews}
+          disabled={refreshingInterviews}
+          className="inline-flex items-center justify-center gap-1.5 text-xs font-mono border border-primary/40 text-primary hover:bg-primary/10 px-3 py-2 transition-colors disabled:opacity-40"
+        >
+          {refreshingInterviews ? <Loader2 className="h-3 w-3 animate-spin" /> : <Film className="h-3 w-3" />}
+          REFRESH_INTERVIEWS_NOW
+        </button>
+      </div>
+
+      {isLoading ? (
+        <div className="border border-border/30 bg-secondary/10 p-6 text-sm font-mono text-muted-foreground flex items-center gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" /> LOADING_CONTENT_OPS...
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <StatCard label="PEOPLE" value={data?.counts.people ?? 0} />
+            <StatCard label="SOURCES" value={data?.counts.sources ?? 0} />
+            <StatCard label="COMMUNITIES" value={data?.counts.communities ?? 0} />
+            <StatCard label="FEED_ITEMS" value={data?.counts.feedItems ?? 0} sub={`SYNC_${isoTimeAgo(data?.lastRefreshedAt ?? null)}`} color />
+          </div>
+
+          {(message || error) && (
+            <div className={`border p-3 text-xs font-mono ${error ? "border-destructive/30 bg-destructive/5 text-destructive" : "border-green-500/30 bg-green-500/5 text-green-400"}`}>
+              {error || message}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div className="border border-border/40 bg-card p-4 space-y-4">
+              <div className="flex items-center gap-2">
+                <Plus className="h-4 w-4 text-primary" />
+                <h3 className="font-mono text-xs font-bold tracking-widest text-foreground">ADD_SOURCE</h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <AdminInput label="NAME" value={sourceForm.name} onChange={(name) => setSourceForm((f) => ({ ...f, name }))} placeholder="New high-signal source" />
+                <AdminSelect label="TYPE" value={sourceForm.type} onChange={(type) => setSourceForm((f) => ({ ...f, type }))} options={["newsletter", "podcast", "blog", "news_site", "youtube"]} />
+                <AdminInput label="URL" value={sourceForm.url} onChange={(url) => setSourceForm((f) => ({ ...f, url }))} placeholder="https://..." />
+                <AdminInput label="HOST" value={sourceForm.host} onChange={(host) => setSourceForm((f) => ({ ...f, host }))} />
+                <AdminInput label="YOUTUBE_CHANNEL_ID" value={sourceForm.youtubeChannelId} onChange={(youtubeChannelId) => setSourceForm((f) => ({ ...f, youtubeChannelId }))} />
+                <AdminInput label="DESCRIPTION" value={sourceForm.description} onChange={(description) => setSourceForm((f) => ({ ...f, description }))} />
+                <div className="sm:col-span-2">
+                  <AdminInput label="BEST_FOR" value={sourceForm.bestFor} onChange={(bestFor) => setSourceForm((f) => ({ ...f, bestFor }))} />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-4">
+                  <AdminToggle label="HIGH_SIGNAL" checked={sourceForm.isHighSignal} onChange={(isHighSignal) => setSourceForm((f) => ({ ...f, isHighSignal }))} />
+                  <AdminToggle label="INTERVIEW_CHANNEL" checked={sourceForm.isInterviewChannel} onChange={(isInterviewChannel) => setSourceForm((f) => ({ ...f, isInterviewChannel }))} />
+                </div>
+                <button
+                  onClick={createSource}
+                  disabled={savingId === "source-new" || !sourceForm.name.trim()}
+                  className="inline-flex items-center gap-1.5 text-xs font-mono border border-primary/40 text-primary hover:bg-primary/10 px-3 py-2 transition-colors disabled:opacity-40"
+                >
+                  {savingId === "source-new" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                  SAVE_SOURCE
+                </button>
+              </div>
+            </div>
+
+            <div className="border border-border/40 bg-card p-4 space-y-4">
+              <div className="flex items-center gap-2">
+                <Plus className="h-4 w-4 text-primary" />
+                <h3 className="font-mono text-xs font-bold tracking-widest text-foreground">ADD_COMMUNITY</h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <AdminInput label="NAME" value={communityForm.name} onChange={(name) => setCommunityForm((f) => ({ ...f, name }))} placeholder="r/..." />
+                <AdminSelect label="PLATFORM" value={communityForm.platform} onChange={(platform) => setCommunityForm((f) => ({ ...f, platform }))} options={["reddit", "discord", "x", "community"]} />
+                <AdminInput label="URL" value={communityForm.url} onChange={(url) => setCommunityForm((f) => ({ ...f, url }))} placeholder="https://..." />
+                <AdminInput label="MEMBER_COUNT" value={communityForm.memberCount} onChange={(memberCount) => setCommunityForm((f) => ({ ...f, memberCount }))} placeholder="100K+" />
+                <AdminInput label="DESCRIPTION" value={communityForm.description} onChange={(description) => setCommunityForm((f) => ({ ...f, description }))} />
+                <AdminInput label="BEST_FOR" value={communityForm.bestFor} onChange={(bestFor) => setCommunityForm((f) => ({ ...f, bestFor }))} />
+              </div>
+              <div className="flex justify-end">
+                <button
+                  onClick={createCommunity}
+                  disabled={savingId === "community-new" || !communityForm.name.trim()}
+                  className="inline-flex items-center gap-1.5 text-xs font-mono border border-primary/40 text-primary hover:bg-primary/10 px-3 py-2 transition-colors disabled:opacity-40"
+                >
+                  {savingId === "community-new" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                  SAVE_COMMUNITY
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div className="border border-border/40 bg-card p-4 space-y-3">
+              <h3 className="font-mono text-xs font-bold tracking-widest text-foreground flex items-center gap-2">
+                <Radio className="h-3.5 w-3.5 text-primary" /> SOURCE_FLAGS
+              </h3>
+              {[...highSignalSources, ...youtubeSources.filter((source) => !highSignalSources.some((s) => s.id === source.id))].slice(0, 12).map((source) => (
+                <div key={source.id} className="border border-border/30 bg-secondary/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-bold truncate">{source.name}</div>
+                    <div className="text-[10px] font-mono text-muted-foreground truncate">{source.type.toUpperCase()} {source.url ? `// ${source.url}` : ""}</div>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <AdminToggle
+                      label="HIGH_SIGNAL"
+                      checked={!!source.isHighSignal}
+                      disabled={savingId === `source-${source.id}`}
+                      onChange={(isHighSignal) => patchSource(source, { isHighSignal })}
+                    />
+                    <AdminToggle
+                      label="INTERVIEW"
+                      checked={!!source.isInterviewChannel}
+                      disabled={savingId === `source-${source.id}`}
+                      onChange={(isInterviewChannel) => patchSource(source, { isInterviewChannel })}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border border-border/40 bg-card p-4 space-y-3">
+              <h3 className="font-mono text-xs font-bold tracking-widest text-foreground flex items-center gap-2">
+                <Star className="h-3.5 w-3.5 text-primary" /> PEOPLE_SPOTLIGHT
+              </h3>
+              {(data?.people.slice(0, 18) ?? []).map((person) => (
+                <div key={person.id} className="border border-border/30 bg-secondary/10 p-3 grid grid-cols-1 md:grid-cols-[1fr_150px_120px] gap-3 items-center">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-bold truncate">{person.name}</div>
+                    <div className="text-[10px] font-mono text-muted-foreground truncate">{person.category.toUpperCase()} // {person.organization ?? "INDEPENDENT"}</div>
+                  </div>
+                  <input
+                    key={`${person.id}-${person.youtubeChannelId ?? ""}`}
+                    defaultValue={person.youtubeChannelId ?? ""}
+                    placeholder="YOUTUBE_CHANNEL_ID"
+                    onBlur={(e) => {
+                      if (e.target.value !== (person.youtubeChannelId ?? "")) {
+                        patchPerson(person, { youtubeChannelId: e.target.value });
+                      }
+                    }}
+                    disabled={savingId === `person-${person.id}`}
+                    className="bg-secondary/20 border border-border/50 px-2 py-1.5 text-[10px] font-mono focus:outline-none focus:border-primary/50 disabled:opacity-40"
+                  />
+                  <AdminToggle
+                    label="SPOTLIGHT"
+                    checked={!!person.isSpotlight}
+                    disabled={savingId === `person-${person.id}`}
+                    onChange={(isSpotlight) => patchPerson(person, { isSpotlight })}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <div className="border border-border/40 bg-card p-4 space-y-3">
+              <h3 className="font-mono text-xs font-bold tracking-widest text-foreground flex items-center gap-2">
+                <MessageSquare className="h-3.5 w-3.5 text-primary" /> COMMUNITIES
+              </h3>
+              {recentCommunities.map((community) => (
+                <div key={community.id} className="border border-border/30 bg-secondary/10 p-3 grid grid-cols-1 md:grid-cols-[1fr_140px] gap-3 items-center">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-bold truncate">{community.name}</div>
+                    <div className="text-[10px] font-mono text-muted-foreground truncate">{community.platform.toUpperCase()} // {community.memberCount ?? "NO_SIGNAL_FOUND"}</div>
+                  </div>
+                  <AdminSelect
+                    label="PLATFORM"
+                    value={community.platform}
+                    onChange={(platform) => patchCommunity(community, { platform })}
+                    options={["reddit", "discord", "x", "community"]}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="border border-border/40 bg-card p-4 space-y-3">
+              <h3 className="font-mono text-xs font-bold tracking-widest text-foreground flex items-center gap-2">
+                <Film className="h-3.5 w-3.5 text-primary" /> RECENT_FEED
+              </h3>
+              {(data?.recentFeed.length ?? 0) === 0 ? (
+                <div className="border border-border/30 bg-secondary/10 p-5 text-center text-xs font-mono text-muted-foreground">
+                  NO_SIGNAL_FOUND
+                </div>
+              ) : (
+                data?.recentFeed.map((item) => (
+                  <div key={item.id} className="border border-border/30 bg-secondary/10 p-3">
+                    <div className="font-mono text-xs font-bold line-clamp-1">{item.title}</div>
+                    <div className="text-[10px] font-mono text-muted-foreground mt-1">
+                      {item.sourceName ?? "UNKNOWN_SOURCE"} // {isoTimeAgo(item.publishedAt)}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -603,23 +1130,7 @@ export default function Admin() {
         </p>
       </div>
 
-      <Show when="signed-in">
-        <AdminDashboard />
-      </Show>
-
-      <Show when="signed-out">
-        <div className="border border-border/50 bg-secondary/10 p-12 flex flex-col items-center gap-6 text-center">
-          <LogIn className="h-12 w-12 text-muted-foreground/30" />
-          <div className="space-y-2">
-            <p className="font-mono font-bold">SIGN_IN_REQUIRED</p>
-            <p className="text-sm text-muted-foreground font-mono">Admin panel is only accessible when signed in.</p>
-          </div>
-          <Link href="/sign-in"
-            className="bg-primary text-primary-foreground font-mono text-sm px-5 py-2 hover:bg-primary/90 transition-colors">
-            SIGN_IN
-          </Link>
-        </div>
-      </Show>
+      <AdminDashboard />
     </div>
   );
 }

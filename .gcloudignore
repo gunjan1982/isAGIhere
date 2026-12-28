@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env
+.env.*
+node_modules
+**/node_modules
+.pnpm-store
+pnpm-debug.log*
+.DS_Store
+
+# Cloud Build fallback relies on the host-built frontend assets.
+!artifacts/ai-hub/dist/**

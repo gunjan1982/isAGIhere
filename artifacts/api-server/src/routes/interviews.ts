@@ -1,9 +1,80 @@
 import { Router, type IRouter } from "express";
+import { createClerkClient, getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { interviewsTable, peopleTable } from "@workspace/db/schema";
-import { eq, desc, count, and, isNotNull, ilike, type SQL } from "drizzle-orm";
+import { eq, desc, count, and, isNotNull, ilike, notIlike, or, type SQL } from "drizzle-orm";
 
 const router: IRouter = Router();
+const ADMIN_EMAIL = "gunjan1982@gmail.com";
+
+function clerk() {
+  return createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+}
+
+async function requireOwner(req: any, res: any): Promise<boolean> {
+  const auth = getAuth(req);
+  if (!auth?.userId) {
+    res.status(401).json({ error: "SIGN_IN_REQUIRED" });
+    return false;
+  }
+  try {
+    const user = await clerk().users.getUser(auth.userId);
+    const emails = user.emailAddresses.map((e) => e.emailAddress.toLowerCase());
+    if (!emails.includes(ADMIN_EMAIL.toLowerCase())) {
+      res.status(403).json({ error: "OWNER_ONLY" });
+      return false;
+    }
+  } catch {
+    res.status(403).json({ error: "OWNER_ONLY" });
+    return false;
+  }
+  return true;
+}
+
+const PRIMARY_INTERVIEW_BLOCKLIST = [
+  "%#shorts%",
+  "% shorts %",
+  "%clip%",
+  "%highlight%",
+  "%reaction%",
+  "%breakdown%",
+  "%explained%",
+  "%summary%",
+  "%recap%",
+  "%takeaways%",
+  "%about the interview%",
+];
+
+const AI_INTERVIEW_SIGNALS = [
+  "% ai %",
+  "% ai:%",
+  "% ai,%",
+  "%agi%",
+  "%artificial intelligence%",
+  "%machine learning%",
+  "%deep learning%",
+  "%llm%",
+  "%language model%",
+  "%frontier model%",
+  "%openai%",
+  "%anthropic%",
+  "%deepmind%",
+  "%nvidia%",
+  "%gpu%",
+  "%agent%",
+  "%alignment%",
+  "%superintelligence%",
+  "%scaling laws%",
+  "%claude%",
+  "%chatgpt%",
+  "%gemini%",
+];
+
+function primaryInterviewWhere(): SQL {
+  const blocklist = PRIMARY_INTERVIEW_BLOCKLIST.map((pattern) => notIlike(interviewsTable.title, pattern));
+  const relevance = or(...AI_INTERVIEW_SIGNALS.map((pattern) => ilike(interviewsTable.title, pattern))) as SQL;
+  return and(...blocklist, relevance) as SQL;
+}
 
 // GET /interviews — paginated list, filterable by personId and topic
 router.get("/interviews", async (req, res) => {
@@ -13,6 +84,7 @@ router.get("/interviews", async (req, res) => {
   const topic = req.query.topic as string | undefined;
 
   const conditions: SQL[] = [];
+  conditions.push(primaryInterviewWhere());
   if (personId && !isNaN(personId)) conditions.push(eq(interviewsTable.personId, personId));
   if (topic) conditions.push(ilike(interviewsTable.topics, `%${topic}%`));
   const where: SQL | undefined = conditions.length === 0
@@ -102,6 +174,7 @@ router.get("/interviews/:id/transcript", async (req, res) => {
 
 // POST /interviews/refresh — admin-only manual trigger
 router.post("/interviews/refresh", async (req, res) => {
+  if (!await requireOwner(req, res)) return;
   const { fetchPersonInterviews, fetchInterviewerChannels } = await import("../lib/youtube-fetcher");
   const { generateMissingSummaries } = await import("../lib/interview-summarizer");
   const [fetched, fetchedChannels] = await Promise.all([fetchPersonInterviews(), fetchInterviewerChannels()]);

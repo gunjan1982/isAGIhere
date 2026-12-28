@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ClerkProvider, SignIn, SignUp, useClerk } from "@clerk/react";
+import { ThemeProvider } from "next-themes";
 
 import Home from "@/pages/home";
 import People from "@/pages/people";
@@ -25,7 +26,13 @@ import MyJourney from "@/pages/my-journey";
 const queryClient = new QueryClient();
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+const rawClerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+const clerkProxyUrl = rawClerkProxyUrl?.endsWith("/__clerk")
+  ? rawClerkProxyUrl.replace(/\/__clerk$/, "/api/__clerk")
+  : rawClerkProxyUrl;
+const shouldUseClerkProxy = Boolean(
+  clerkProxyUrl && clerkPubKey && !clerkPubKey.startsWith("pk_test_"),
+);
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function stripBase(path: string): string {
@@ -111,7 +118,7 @@ function ClerkProviderWithRoutes() {
   return (
     <ClerkProvider
       publishableKey={clerkPubKey!}
-      proxyUrl={clerkProxyUrl}
+      proxyUrl={shouldUseClerkProxy ? clerkProxyUrl : undefined}
       routerPush={(to) => setLocation(stripBase(to))}
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >
@@ -128,9 +135,11 @@ function ClerkProviderWithRoutes() {
 
 function App() {
   return (
-    <WouterRouter base={basePath}>
-      <ClerkProviderWithRoutes />
-    </WouterRouter>
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey="isagihere-theme">
+      <WouterRouter base={basePath}>
+        <ClerkProviderWithRoutes />
+      </WouterRouter>
+    </ThemeProvider>
   );
 }
 

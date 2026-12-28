@@ -56,17 +56,81 @@
 }
 
 :root {
+  --button-outline: rgba(15, 23, 42, .12);
+  --badge-outline: rgba(15, 23, 42, .08);
+  --opaque-button-border-intensity: 9;
+  --elevate-1: rgba(15, 23, 42, .03);
+  --elevate-2: rgba(15, 23, 42, .07);
+
+  --background: 210 20% 98%;
+  --foreground: 222 35% 12%;
+  --border: 215 18% 86%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 222 35% 12%;
+  --card-border: 215 18% 86%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 35% 12%;
+  --popover-border: 215 18% 86%;
+
+  --primary: 39 100% 42%; /* Electric Amber */
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 210 18% 94%;
+  --secondary-foreground: 222 35% 12%;
+
+  --muted: 210 18% 94%;
+  --muted-foreground: 215 14% 42%;
+
+  --accent: 210 18% 91%;
+  --accent-foreground: 39 100% 34%;
+
+  --destructive: 0 72% 50%;
+  --destructive-foreground: 0 0% 100%;
+
+  --input: 215 18% 82%;
+  --ring: 39 100% 42%;
+
+  --chart-1: 43 100% 50%;
+  --chart-2: 190 90% 50%;
+  --chart-3: 340 80% 50%;
+  --chart-4: 120 70% 50%;
+  --chart-5: 280 60% 50%;
+
+  --app-font-sans: 'Inter', sans-serif;
+  --app-font-serif: Georgia, serif;
+  --app-font-mono: 'Space Mono', monospace;
+  --radius: 0rem; /* Sharp corners for terminal feel */
+
+  --shadow-2xs: 0px 2px 0px 0px hsl(222 35% 12% / 0.08);
+  --shadow-xs: 0px 2px 0px 0px hsl(222 35% 12% / 0.08);
+  --shadow-sm: 0px 2px 0px 0px hsl(222 35% 12% / 0.08), 0px 1px 2px -1px hsl(222 35% 12% / 0.08);
+  --shadow: 0px 2px 0px 0px hsl(222 35% 12% / 0.08), 0px 1px 2px -1px hsl(222 35% 12% / 0.08);
+  --shadow-md: 0px 2px 0px 0px hsl(222 35% 12% / 0.08), 0px 2px 4px -1px hsl(222 35% 12% / 0.08);
+  --shadow-lg: 0px 2px 0px 0px hsl(222 35% 12% / 0.08), 0px 4px 6px -1px hsl(222 35% 12% / 0.08);
+  --shadow-xl: 0px 2px 0px 0px hsl(222 35% 12% / 0.08), 0px 8px 10px -1px hsl(222 35% 12% / 0.08);
+  --shadow-2xl: 0px 2px 0px 0px hsl(222 35% 12% / 0.08);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+
+  --primary-border: hsl(var(--primary));
+  --secondary-border: hsl(var(--secondary));
+  --muted-border: hsl(var(--muted));
+  --accent-border: hsl(var(--accent));
+  --destructive-border: hsl(var(--destructive));
+}
+
+.dark {
   --button-outline: rgba(255,255,255, .10);
   --badge-outline: rgba(255,255,255, .05);
-  --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  /* ALWAYS DARK MODE */
   --background: 240 10% 4%;
   --foreground: 0 0% 98%;
   --border: 240 6% 15%;
-  
+
   --card: 240 10% 6%;
   --card-foreground: 0 0% 98%;
   --card-border: 240 6% 15%;
@@ -75,7 +139,7 @@
   --popover-foreground: 0 0% 98%;
   --popover-border: 240 6% 15%;
 
-  --primary: 43 100% 50%; /* Electric Amber */
+  --primary: 43 100% 50%;
   --primary-foreground: 240 10% 4%;
 
   --secondary: 240 6% 12%;
@@ -93,17 +157,6 @@
   --input: 240 6% 15%;
   --ring: 43 100% 50%;
 
-  --chart-1: 43 100% 50%;
-  --chart-2: 190 90% 50%;
-  --chart-3: 340 80% 50%;
-  --chart-4: 120 70% 50%;
-  --chart-5: 280 60% 50%;
-
-  --app-font-sans: 'Inter', sans-serif;
-  --app-font-serif: Georgia, serif;
-  --app-font-mono: 'Space Mono', monospace;
-  --radius: 0rem; /* Sharp corners for terminal feel */
-
   --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.5);
   --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.5);
   --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0.5), 0px 1px 2px -1px hsl(0 0% 0% / 0.5);
@@ -112,14 +165,6 @@
   --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0.5), 0px 4px 6px -1px hsl(0 0% 0% / 0.5);
   --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.5), 0px 8px 10px -1px hsl(0 0% 0% / 0.5);
   --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.5);
-  --tracking-normal: 0em;
-  --spacing: 0.25rem;
-
-  --primary-border: hsl(var(--primary));
-  --secondary-border: hsl(var(--secondary));
-  --muted-border: hsl(var(--muted));
-  --accent-border: hsl(var(--accent));
-  --destructive-border: hsl(var(--destructive));
 }
 
 @layer base {

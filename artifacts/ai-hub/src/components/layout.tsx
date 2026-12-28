@@ -1,8 +1,9 @@
 import { Link, useLocation } from "wouter";
 import { ReactNode, useState, useEffect, useRef } from "react";
-import { Users, Radio, MessageSquare, Terminal, Activity, BrainCircuit, BookOpen, LogIn, LogOut, User, ChevronDown, LayoutDashboard, BarChart2, ShieldCheck, Search, Film } from "lucide-react";
+import { Users, Radio, MessageSquare, Terminal, Activity, BrainCircuit, BookOpen, LogIn, LogOut, User, ChevronDown, LayoutDashboard, BarChart2, ShieldCheck, Search, Film, Moon, Sun } from "lucide-react";
 import { PREDICTIONS, computeComposite } from "@/lib/agi";
 import { useUser, useClerk, Show } from "@clerk/react";
+import { useTheme } from "next-themes";
 import { SignupNudge } from "./signup-nudge";
 import { usePageTracking } from "@/lib/useAnalytics";
 
@@ -122,6 +123,24 @@ function UserMenu() {
   );
 }
 
+function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme !== "light";
+  const label = isDark ? "Switch to light theme" : "Switch to dark theme";
+
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      className="flex h-8 w-8 items-center justify-center border border-border/50 text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+      title={label}
+      aria-label={label}
+    >
+      {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+    </button>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const countdown = useAgiCountdown();
@@ -185,12 +204,25 @@ export function Layout({ children }: { children: ReactNode }) {
           
           <div className="flex items-center gap-2">
             <Link
+              href="/admin"
+              className={`flex items-center gap-1.5 border px-3 py-1.5 text-sm font-mono font-medium transition-all ${
+                location.startsWith("/admin")
+                  ? "border-primary/50 bg-primary/10 text-primary"
+                  : "border-border/50 text-muted-foreground hover:border-primary/50 hover:text-primary"
+              }`}
+              title="Admin panel"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">ADMIN</span>
+            </Link>
+            <Link
               href="/search"
               className="flex items-center justify-center w-8 h-8 border border-border/50 text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors"
               title="Search"
             >
               <Search className="h-3.5 w-3.5" />
             </Link>
+            <ThemeToggle />
             <Link
               href="/agi"
               className="group flex items-center gap-2 border border-primary/40 bg-primary/5 hover:bg-primary/15 hover:border-primary/70 px-3 py-1.5 transition-all"
@@ -230,6 +262,17 @@ export function Layout({ children }: { children: ReactNode }) {
                </Link>
              );
           })}
+          <Link
+            href="/admin"
+            className={`flex items-center gap-2 px-3 py-1.5 text-sm font-medium shrink-0 ${
+              location.startsWith("/admin")
+                ? "text-primary bg-primary/10 border border-primary/20"
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            Admin
+          </Link>
         </div>
       </div>
 

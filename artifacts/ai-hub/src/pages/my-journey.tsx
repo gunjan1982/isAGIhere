@@ -2,6 +2,7 @@ import { useMemo, useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUser } from "@clerk/react";
 import { Link } from "wouter";
+import { JourneyGrid } from "@/components/journey-grid";
 import {
   ShieldCheck,
   Users,
@@ -645,48 +646,44 @@ function ReviewsEditor({ reviews, refetch }: { reviews: any[]; refetch: () => vo
 export default function MyJourney() {
   const { isSignedIn } = useUser();
   const qc = useQueryClient();
-  const [tab, setTab] = useState("profile");
+  const [tab, setTab] = useState("map");
 
-  const profileQuery = useQuery(["journey", "profile"], () => fetchJson<any>("/api/journey/profile"), {
-    enabled: isSignedIn,
+  const profileQuery = useQuery({
+    queryKey: ["journey", "profile"],
+    queryFn: () => fetchJson<any>("/api/journey/profile"),
+    enabled: !!isSignedIn,
   });
-  const toolsQuery = useQuery(["journey", "tools"], () => fetchJson<any[]>("/api/journey/tools/mine"), {
-    enabled: isSignedIn,
+  const toolsQuery = useQuery({
+    queryKey: ["journey", "tools"],
+    queryFn: () => fetchJson<any[]>("/api/journey/tools/mine"),
+    enabled: !!isSignedIn,
   });
-  const reviewsQuery = useQuery(["journey", "reviews"], () => fetchJson<any[]>("/api/journey/models/mine"), {
-    enabled: isSignedIn,
+  const reviewsQuery = useQuery({
+    queryKey: ["journey", "reviews"],
+    queryFn: () => fetchJson<any[]>("/api/journey/models/mine"),
+    enabled: !!isSignedIn,
   });
-  const feedQuery = useQuery(["journey", "feed"], () => fetchJson<any[]>("/api/journey/feed?limit=10"));
-  const ratingsQuery = useQuery(["journey", "ratings"], () => fetchJson<any[]>("/api/journey/models?"));
+  const feedQuery = useQuery({
+    queryKey: ["journey", "feed"],
+    queryFn: () => fetchJson<any[]>("/api/journey/feed?limit=10"),
+  });
+  const ratingsQuery = useQuery({
+    queryKey: ["journey", "ratings"],
+    queryFn: () => fetchJson<any[]>("/api/journey/models?"),
+  });
 
   const saveProfile = async (data: any) => {
     await fetchJson("/api/journey/profile", { method: "POST", body: JSON.stringify(data) });
-    qc.invalidateQueries(["journey", "profile"]);
+    qc.invalidateQueries({ queryKey: ["journey", "profile"] });
   };
-
-  if (!isSignedIn) {
-    return (
-      <div className="space-y-6">
-        <div className="border border-border/50 bg-card p-8">
-          <h1 className="text-3xl font-bold font-mono">MY_AI_JOURNEY</h1>
-          <p className="mt-3 text-sm text-muted-foreground max-w-2xl">
-            Track your AI tool usage, submit reviews for frontier models, and share your public AI journey with the community.
-          </p>
-          <Link href="/sign-in" className="inline-flex items-center gap-2 mt-6 rounded-none border border-primary bg-primary/10 px-4 py-2 text-sm font-mono text-primary hover:bg-primary/20 transition-colors">
-            SIGN_IN_TO_BEGIN
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between border-b border-border/50 pb-6">
         <div>
-          <h1 className="text-3xl font-bold font-mono">MY_AI_JOURNEY</h1>
+          <h1 className="text-3xl font-bold font-mono">AI_MARAUDER'S_MAP</h1>
           <p className="mt-2 text-sm text-muted-foreground max-w-2xl">
-            A personal dashboard for your AI profile, tool check-ins, and frontier model reviews.
+            A living map of the AI landscape — track your position, log your tools, and chart your next move.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -697,6 +694,7 @@ export default function MyJourney() {
 
       <div className="flex flex-wrap gap-1 border-b border-border/30">
         {[
+          { id: "map", label: "MARAUDERS_MAP" },
           { id: "profile", label: "MY_PROFILE" },
           { id: "tools", label: "MY_TOOLS" },
           { id: "reviews", label: "MY_REVIEWS" },
@@ -708,9 +706,55 @@ export default function MyJourney() {
         ))}
       </div>
 
+      {tab === "map" && (
+        <section className="space-y-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="border border-border/40 bg-card/40 p-5 space-y-4">
+              <h3 className="font-mono font-bold text-sm text-primary flex items-center gap-2">
+                <BookOpen className="h-4 w-4" /> HOW_TO_USE_THE_MAP
+              </h3>
+              <ul className="space-y-2 text-xs font-mono text-muted-foreground leading-relaxed">
+                <li className="flex gap-2"><span>→</span> <span><b>Find your level</b> in the matrix (rows = technical depth, columns = access mode)</span></li>
+                <li className="flex gap-2"><span>→</span> <span><b>Move vertically</b> (↑) to go deeper in your current mode — more power/complexity</span></li>
+                <li className="flex gap-2"><span>→</span> <span><b>Move horizontally</b> (→) to go adjacent — unlock a new way of working</span></li>
+                <li className="flex gap-2"><span>→</span> <span><b>Each cell</b> is a real tool you can try today</span></li>
+              </ul>
+            </div>
+            <div className="border border-border/40 bg-card/40 p-5 space-y-4">
+              <h3 className="font-mono font-bold text-sm text-primary flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4" /> THE_6_MODES
+              </h3>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[10px] font-mono text-muted-foreground">
+                <div>1. WEB/APP: Browser products</div>
+                <div>4. TERMINAL: Shell agents</div>
+                <div>2. OMNIBUS: Multi-model clients</div>
+                <div>5. DEV TOOLS: IDE-embedded AI</div>
+                <div>3. SELF-HOSTED: Your own hardware</div>
+                <div>6. OWN CODE: Programmatic API</div>
+              </div>
+            </div>
+          </div>
+          
+          <JourneyGrid userLevel={profileQuery.data?.aiExperienceLevel} showApplyButton={isSignedIn} />
+          
+          {!isSignedIn && (
+            <div className="border border-primary/30 bg-primary/5 p-6 text-center space-y-4">
+              <p className="font-mono text-sm text-foreground">Sign in to save your level and track your tool usage</p>
+              <Link href="/sign-in" className="inline-flex items-center gap-2 rounded-none border border-primary bg-primary/10 px-4 py-2 text-sm font-mono text-primary hover:bg-primary/20 transition-colors">
+                SIGN_IN_TO_BEGIN
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+
       {tab === "profile" && (
         <section className="space-y-4">
-          {profileQuery.isLoading ? (
+          {!isSignedIn ? (
+            <div className="p-12 text-center border border-dashed border-border/50 font-mono text-muted-foreground">
+              SIGN_IN_TO_MANAGE_PROFILE
+            </div>
+          ) : profileQuery.isLoading ? (
             <div className="flex items-center gap-2 text-muted-foreground font-mono"><Loader2 className="h-4 w-4 animate-spin" /> LOADING_PROFILE...</div>
           ) : (
             <ProfileEditor profile={profileQuery.data} onSave={saveProfile} />

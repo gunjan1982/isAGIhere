@@ -8,7 +8,8 @@
  * See: https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi
  *
  * IMPORTANT:
- * - Only active in production (Clerk proxying doesn't work for dev instances)
+ * - Only active in production with live Clerk keys
+ *   (Clerk Frontend API proxying does not work for dev instances)
  * - Must be mounted BEFORE express.json() middleware
  *
  * Usage in app.ts:
@@ -29,7 +30,7 @@ export function clerkProxyMiddleware(): RequestHandler {
   }
 
   const secretKey = process.env.CLERK_SECRET_KEY;
-  if (!secretKey) {
+  if (!secretKey || secretKey.startsWith("sk_test_")) {
     return (_req, _res, next) => next();
   }
 

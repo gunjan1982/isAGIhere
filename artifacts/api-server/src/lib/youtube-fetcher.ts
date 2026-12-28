@@ -16,26 +16,101 @@ function extractVideoId(url: string): string | null {
 
 const INTERVIEW_KEYWORDS = [
   "interview", "conversation with", "talks with", "speaks with",
-  "on ai", "on agi", "podcast", "fireside", "chat with", "sits down",
-  "q&a", "discusses", "future of ai", "artificial general intelligence",
-  "new model", "capabilities", "safety", "alignment",
+  "podcast", "fireside", "chat with", "sits down", "q&a",
+  "in conversation", "full conversation", "full episode",
 ];
 
-function isInterviewLike(title: string, description: string): boolean {
+const AI_RELEVANCE_KEYWORDS = [
+  " ai ", " ai,", " ai:", " ai.", "agi", "artificial intelligence",
+  "artificial general intelligence", "machine learning", "deep learning",
+  "llm", "llms", "language model", "large language model", "foundation model",
+  "frontier model", "openai", "anthropic", "deepmind", "google deepmind",
+  "nvidia", "gpu", "agent", "agents", "alignment", "superintelligence",
+  "safety", "scaling laws", "transformer", "robotics", "claude", "chatgpt",
+  "gemini", "gpt", "model release",
+];
+
+const NON_PRIMARY_KEYWORDS = [
+  "clip", "clips", "highlight", "highlights", "#shorts", "shorts",
+  "reaction", "reacts", "reacting", "breakdown", "explained", "explains",
+  "summary", "summarized", "recap", "review", "analysis", "takeaways",
+  "what we learned", "responds to", "response to", "about the interview",
+  "interview about", "watch party",
+];
+
+function normalize(text: string): string {
+  return ` ${text.toLowerCase().replace(/\s+/g, " ")} `;
+}
+
+function isShortsUrl(url: string): boolean {
+  return url.includes("/shorts/");
+}
+
+function isPrimaryInterviewLike(title: string, description: string, videoUrl: string, matchedTrackedPerson: boolean): boolean {
+  if (isShortsUrl(videoUrl)) return false;
   const text = (title + " " + description).toLowerCase();
-  return INTERVIEW_KEYWORDS.some((kw) => text.includes(kw));
+  const normalized = normalize(title + " " + description);
+  if (NON_PRIMARY_KEYWORDS.some((kw) => text.includes(kw))) return false;
+
+  const hasInterviewShape =
+    INTERVIEW_KEYWORDS.some((kw) => text.includes(kw)) ||
+    /\|\s*[^|]+podcast\s*#?\d*/i.test(title) ||
+    /\bwith\s+[A-Z][\w.'-]+/.test(title) ||
+    /\s[-–—]\s[A-Z][\w.'-]+/.test(title);
+
+  if (!hasInterviewShape) return false;
+
+  const isRelevantToAI =
+    matchedTrackedPerson ||
+    AI_RELEVANCE_KEYWORDS.some((kw) => normalized.includes(kw));
+
+  return isRelevantToAI;
+}
+
+function tokenAliases(name: string): string[] {
+  const aliases = new Set<string>([name.toLowerCase()]);
+  const parenMatch = name.match(/\(([^)]+)\)/);
+  if (parenMatch?.[1]) aliases.add(parenMatch[1].toLowerCase());
+  aliases.add(name.replace(/\s*\([^)]*\)/g, "").toLowerCase());
+  return [...aliases].filter((alias) => alias.length >= 4);
+}
+
+function matchTrackedPerson(title: string, people: Array<{ id: number; name: string }>, channelHostName?: string): number | null {
+  const titleLower = title.toLowerCase();
+  const hostLower = channelHostName?.toLowerCase();
+  for (const person of people) {
+    if (hostLower && tokenAliases(person.name).includes(hostLower)) continue;
+    if (tokenAliases(person.name).some((alias) => titleLower.includes(alias))) {
+      return person.id;
+    }
+  }
+  return null;
 }
 
 export async function fetchPersonInterviews(): Promise<number> {
-  const people = await db
-    .select({ id: peopleTable.id, name: peopleTable.name, youtubeChannelId: peopleTable.youtubeChannelId })
-    .from(peopleTable)
-    .where(isNotNull(peopleTable.youtubeChannelId));
+  const [people, interviewSources] = await Promise.all([
+    db
+      .select({ id: peopleTable.id, name: peopleTable.name, youtubeChannelId: peopleTable.youtubeChannelId })
+      .from(peopleTable)
+      .where(isNotNull(peopleTable.youtubeChannelId)),
+    db
+      .select({ youtubeChannelId: sourcesTable.youtubeChannelId })
+      .from(sourcesTable)
+      .where(
+        and(
+          eq(sourcesTable.isInterviewChannel, true),
+          isNotNull(sourcesTable.youtubeChannelId)
+        )
+      ),
+  ]);
+
+  const interviewChannelIds = new Set(interviewSources.map((source) => source.youtubeChannelId).filter(Boolean));
+  const nonHostPeople = people.filter((person) => !interviewChannelIds.has(person.youtubeChannelId));
 
   let inserted = 0;
 
   const results = await Promise.allSettled(
-    people.map(async (person: { id: number; name: string; youtubeChannelId: string | null }) => {
+    nonHostPeople.map(async (person: { id: number; name: string; youtubeChannelId: string | null }) => {
       const rssUrl = YT_CHANNEL_RSS(person.youtubeChannelId!);
       let items: Parser.Item[];
       try {
@@ -53,7 +128,7 @@ export async function fetchPersonInterviews(): Promise<number> {
 
         const title = item.title ?? "";
         const description = item.contentSnippet ?? item.content ?? "";
-        if (!isInterviewLike(title, description)) continue;
+        if (!isPrimaryInterviewLike(title, description, videoUrl, true)) continue;
 
         const thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
@@ -72,7 +147,20 @@ export async function fetchPersonInterviews(): Promise<number> {
               publishedAt: item.pubDate ? new Date(item.pubDate) : null,
               isOriginalSource: true,
             })
-            .onConflictDoNothing({ target: interviewsTable.videoId });
+            .onConflictDoUpdate({
+              target: interviewsTable.videoId,
+              set: {
+                personId: person.id,
+                channelId: person.youtubeChannelId!,
+                channelName: person.name,
+                title,
+                url: `https://www.youtube.com/watch?v=${videoId}`,
+                thumbnailUrl,
+                description: description.slice(0, 2000),
+                publishedAt: item.pubDate ? new Date(item.pubDate) : null,
+                isOriginalSource: true,
+              },
+            });
           inserted++;
         } catch (err) {
           logger.error({ videoId, err }, "Failed to insert interview");
@@ -115,8 +203,6 @@ export async function fetchInterviewerChannels(): Promise<number> {
     .select({ id: peopleTable.id, name: peopleTable.name })
     .from(peopleTable);
 
-  const peopleByName = new Map(allPeople.map((p) => [p.name.toLowerCase(), p.id]));
-
   let inserted = 0;
 
   const results = await Promise.allSettled(
@@ -138,17 +224,8 @@ export async function fetchInterviewerChannels(): Promise<number> {
 
         const title = item.title ?? "";
         const description = item.contentSnippet ?? item.content ?? "";
-        if (!isInterviewLike(title, description)) continue;
-
-        // Try to match a person from the title
-        let matchedPersonId: number | null = null;
-        const titleLower = title.toLowerCase();
-        for (const [personName, personId] of peopleByName) {
-          if (titleLower.includes(personName)) {
-            matchedPersonId = personId;
-            break;
-          }
-        }
+        const matchedPersonId = matchTrackedPerson(title, allPeople, channel.name);
+        if (!isPrimaryInterviewLike(title, description, videoUrl, matchedPersonId !== null)) continue;
 
         const thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
@@ -165,9 +242,22 @@ export async function fetchInterviewerChannels(): Promise<number> {
               thumbnailUrl,
               description: description.slice(0, 2000),
               publishedAt: item.pubDate ? new Date(item.pubDate) : null,
-              isOriginalSource: false,
+              isOriginalSource: true,
             })
-            .onConflictDoNothing({ target: interviewsTable.videoId });
+            .onConflictDoUpdate({
+              target: interviewsTable.videoId,
+              set: {
+                personId: matchedPersonId ?? null,
+                channelId: channel.youtubeChannelId!,
+                channelName: channel.name,
+                title,
+                url: `https://www.youtube.com/watch?v=${videoId}`,
+                thumbnailUrl,
+                description: description.slice(0, 2000),
+                publishedAt: item.pubDate ? new Date(item.pubDate) : null,
+                isOriginalSource: true,
+              },
+            });
           inserted++;
         } catch (err) {
           logger.error({ videoId, err }, "Failed to insert interviewer channel video");
