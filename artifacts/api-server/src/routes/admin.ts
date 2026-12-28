@@ -283,7 +283,7 @@ router.patch("/admin/sources/:id", async (req, res) => {
   const textFields = ["name", "description", "audience", "frequency", "url", "subscriberCount", "host", "bestFor", "youtubeChannelId", "featuredPeopleIds"] as const;
   for (const field of textFields) {
     const value = optionalText(req.body?.[field]);
-    if (value !== undefined) patch[field] = value;
+    if (value !== undefined) Object.assign(patch, { [field]: value });
   }
   const type = optionalText(req.body?.type);
   if (type !== undefined) {
@@ -352,7 +352,7 @@ router.patch("/admin/communities/:id", async (req, res) => {
   const textFields = ["name", "memberCount", "description", "url", "bestFor"] as const;
   for (const field of textFields) {
     const value = optionalText(req.body?.[field]);
-    if (value !== undefined) patch[field] = value;
+    if (value !== undefined) Object.assign(patch, { [field]: value });
   }
   const platform = optionalText(req.body?.platform);
   if (platform !== undefined) {
@@ -388,7 +388,7 @@ router.patch("/admin/people/:id", async (req, res) => {
   const textFields = ["name", "role", "organization", "bio", "stance", "twitterHandle", "twitterFollowers", "primaryPlatform", "bestFor", "imageUrl", "youtubeChannelId", "youtubeHandle"] as const;
   for (const field of textFields) {
     const value = optionalText(req.body?.[field]);
-    if (value !== undefined) patch[field] = value;
+    if (value !== undefined) Object.assign(patch, { [field]: value });
   }
   const category = optionalText(req.body?.category);
   if (category !== undefined) {

@@ -7,6 +7,7 @@ import { clerkMiddleware } from "@clerk/express";
 import { CLERK_PROXY_PATH, clerkProxyMiddleware } from "./middlewares/clerkProxyMiddleware";
 import router from "./routes";
 import sitemapRouter from "./routes/sitemap";
+import schedulerRouter from "./routes/scheduler";
 import { logger } from "./lib/logger";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +42,9 @@ app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ credentials: true, origin: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Before Clerk: these requests carry a Google token, which Clerk would try to parse as its own.
+app.use("/api", schedulerRouter);
 
 app.use(clerkMiddleware());
 

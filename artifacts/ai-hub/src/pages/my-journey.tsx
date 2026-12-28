@@ -122,7 +122,7 @@ function ProfileEditor({ profile, onSave }: { profile: any; onSave: (data: any) 
         <input
           type="checkbox"
           checked={form.isPublic}
-          onChange={(e: JourneyInputEvent) => setForm({ ...form, isPublic: e.target.checked })}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, isPublic: e.target.checked })}
           className="h-4 w-4 rounded-none border border-border/50 bg-card"
         />
         MAKE_PROFILE_PUBLIC
@@ -267,7 +267,7 @@ function ToolsEditor({ tools, refetch }: { tools: any[]; refetch: () => void }) 
         <input
           type="checkbox"
           checked={form.isPublic}
-          onChange={(e: JourneyInputEvent) => setForm({ ...form, isPublic: e.target.checked })}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, isPublic: e.target.checked })}
           className="h-4 w-4 rounded-none border border-border/50 bg-card"
         />
         MAKE_TOOL_PUBLIC
@@ -560,7 +560,7 @@ function ReviewsEditor({ reviews, refetch }: { reviews: any[]; refetch: () => vo
         <input
           type="checkbox"
           checked={form.wouldRecommend}
-          onChange={(e: JourneyInputEvent) => setForm({ ...form, wouldRecommend: e.target.checked })}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, wouldRecommend: e.target.checked })}
           className="h-4 w-4 rounded-none border border-border/50 bg-card"
         />
         WOULD_RECOMMEND
@@ -569,7 +569,7 @@ function ReviewsEditor({ reviews, refetch }: { reviews: any[]; refetch: () => vo
         <input
           type="checkbox"
           checked={form.isPublic}
-          onChange={(e: JourneyInputEvent) => setForm({ ...form, isPublic: e.target.checked })}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, isPublic: e.target.checked })}
           className="h-4 w-4 rounded-none border border-border/50 bg-card"
         />
         MAKE_REVIEW_PUBLIC
@@ -791,7 +791,7 @@ export default function MyJourney() {
               </div>
               {feedQuery.isLoading ? (
                 <div className="text-sm font-mono text-muted-foreground">LOADING_COMMUNITY_FEED...</div>
-              ) : feedQuery.data?.length === 0 ? (
+              ) : !feedQuery.data?.length ? (
                 <div className="text-sm font-mono text-muted-foreground">NO_PUBLIC_PROFILES_YET</div>
               ) : (
                 <div className="space-y-3">
@@ -817,7 +817,7 @@ export default function MyJourney() {
               </div>
               {ratingsQuery.isLoading ? (
                 <div className="text-sm font-mono text-muted-foreground">LOADING_MODEL_RATINGS...</div>
-              ) : ratingsQuery.data?.length === 0 ? (
+              ) : !ratingsQuery.data?.length ? (
                 <div className="text-sm font-mono text-muted-foreground">NO_PUBLIC_REVIEWS_YET</div>
               ) : (
                 <div className="space-y-3">

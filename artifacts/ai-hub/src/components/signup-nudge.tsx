@@ -35,6 +35,7 @@ export function SignupNudge() {
       window.addEventListener("scroll", handleScroll, { passive: true });
       return () => window.removeEventListener("scroll", handleScroll);
     }
+    return undefined;
   }, []);
 
   const dismissBanner = () => {

@@ -32,8 +32,9 @@ app.listen(port, (err) => {
     .then(() => updateSeedData())
     .catch((e) => logger.error({ err: e }, "Startup background tasks failed"));
 
-  // Kick off feed + interview refresh on startup, then repeat every 15 minutes
-  scheduleRefresh();
+  // In production Cloud Scheduler calls /api/internal/*. Set INTERNAL_REFRESH=true to
+  // run the refresh in-process instead (local dev, or a host with always-on CPU).
+  if (process.env.INTERNAL_REFRESH === "true") scheduleRefresh();
 
   // Weekly digest scheduler — fires every Monday at 08:00 UTC
   scheduleWeeklyDigest();

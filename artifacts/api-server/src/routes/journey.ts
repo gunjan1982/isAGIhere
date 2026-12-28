@@ -28,7 +28,8 @@ router.get("/journey/feed", async (req: Request, res: Response) => {
 router.get("/journey/profile", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   const [profile] = await db
@@ -43,7 +44,8 @@ router.get("/journey/profile", async (req: Request, res: Response) => {
 router.post("/journey/profile", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   const data = req.body;
@@ -67,7 +69,8 @@ router.post("/journey/profile", async (req: Request, res: Response) => {
 router.get("/journey/tools/mine", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   const tools = await db
@@ -82,7 +85,8 @@ router.get("/journey/tools/mine", async (req: Request, res: Response) => {
 router.post("/journey/tools", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   const { id, ...data } = req.body;
@@ -101,7 +105,8 @@ router.post("/journey/tools", async (req: Request, res: Response) => {
 router.delete("/journey/tools/:id", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   await db
@@ -151,7 +156,8 @@ router.get("/journey/models/reviews", async (req: Request, res: Response) => {
 router.get("/journey/models/mine", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   const reviews = await db
@@ -166,7 +172,8 @@ router.get("/journey/models/mine", async (req: Request, res: Response) => {
 router.post("/journey/models", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   const { id, ...data } = req.body;
@@ -185,7 +192,8 @@ router.post("/journey/models", async (req: Request, res: Response) => {
 router.delete("/journey/models/:id", async (req: Request, res: Response) => {
   const { userId } = getAuth(req);
   if (!userId) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   await db

@@ -88,7 +88,7 @@ function useFeedStatus() {
 
   useEffect(() => {
     if (!lastRefreshedAt) return;
-    const tick = () => setMinsAgo(Math.floor((Date.now() - lastRefreshedAt.getTime()) / 60_000));
+    const tick = () => setMinsAgo(Math.max(0, Math.floor((Date.now() - lastRefreshedAt.getTime()) / 60_000)));
     tick();
     const t = setInterval(tick, 30_000);
     return () => clearInterval(t);
@@ -295,31 +295,31 @@ export default function Home() {
             <div className="flex items-end gap-1 md:gap-2">
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2.5rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
                   {countdown.days}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">DAYS</span>
               </div>
-              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(2rem, 5vw, 4rem)" }}>:</span>
+              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 5vw, 4rem)" }}>:</span>
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2.5rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
                   {countdown.hours}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">HRS</span>
               </div>
-              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(2rem, 5vw, 4rem)" }}>:</span>
+              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 5vw, 4rem)" }}>:</span>
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2.5rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
                   {countdown.mins}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">MIN</span>
               </div>
-              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(2rem, 5vw, 4rem)" }}>:</span>
+              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 5vw, 4rem)" }}>:</span>
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2.5rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
                   {countdown.secs}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">SEC</span>
@@ -499,7 +499,7 @@ export default function Home() {
 
       {/* Live Feed Preview */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between border-b border-border/50 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
           <h2 className="text-xl font-bold font-mono text-foreground flex items-center gap-2">
             <Activity className="h-5 w-5 text-primary" />
             LIVE_FEED_STREAM

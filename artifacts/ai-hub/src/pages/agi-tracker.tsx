@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { ExternalLink } from "lucide-react";
-import { PREDICTIONS, computeComposite } from "@/lib/agi";
+import { PREDICTIONS, PREDICTIONS_REVIEWED, computeComposite } from "@/lib/agi";
 
 function daysBetween(a: Date, b: Date): number {
   return Math.round((a.getTime() - b.getTime()) / (1000 * 60 * 60 * 24));
@@ -77,13 +77,13 @@ export default function AgiTracker() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
           </span>
-          LIVE_TRACKER — UPDATED CONTINUOUSLY
+          PREDICTIONS_REVIEWED: {PREDICTIONS_REVIEWED}
         </div>
         <h1 className="text-4xl md:text-5xl font-bold font-mono tracking-tight">
           IS_AGI_HERE<span className="text-primary">?</span>
         </h1>
         <p className="text-muted-foreground font-mono text-sm max-w-2xl leading-relaxed">
-          A weighted composite of public statements from AI lab CEOs, founders, and researchers. Aggregated days-to-AGI figure updates in real time as new predictions are made.
+          A weighted composite of public statements from AI lab CEOs, founders, and researchers. The countdown is live; the predictions behind it are reviewed by hand against their sources.
         </p>
       </section>
 
@@ -124,7 +124,7 @@ export default function AgiTracker() {
         <div className="grid md:grid-cols-2 gap-4 text-sm font-mono text-muted-foreground">
           <div className="space-y-2">
             <div className="text-foreground font-semibold">Algorithm</div>
-            <p>For each prediction: convert the expert's stated AGI date to <span className="text-primary">days from today</span>. Apply a <span className="text-primary">credibility weight</span> (based on proximity to frontier AI development). Compute the weighted average. Jensen Huang's "it's now" declaration is flagged separately — his narrow definition is an outlier that would pull the composite to zero, distorting the signal.</p>
+            <p>For each prediction: take the midpoint of the expert's stated window and convert it to <span className="text-primary">days from today</span>. Apply a <span className="text-primary">credibility weight</span> (our editorial judgement, based on proximity to frontier AI development). Compute the weighted average. Predictions whose date has passed drop out. Special cases (Huang, Altman) are shown but excluded because they use narrower definitions.</p>
           </div>
           <div className="space-y-2">
             <div className="text-foreground font-semibold">Weights (0–1.5)</div>
@@ -206,19 +206,19 @@ export default function AgiTracker() {
 
                 {/* Quote */}
                 <blockquote className="text-sm text-muted-foreground border-l-2 border-primary/30 pl-3 italic leading-relaxed">
-                  "{p.quote}"
+                  {p.paraphrase ? <><span className="not-italic font-mono text-xs">SUMMARY: </span>{p.quote}</> : <>"{p.quote}"</>}
                 </blockquote>
 
                 {/* Confidence bar */}
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono text-muted-foreground w-28 shrink-0">CONFIDENCE</span>
+                  <span className="text-xs font-mono text-muted-foreground w-36 shrink-0">STATED_PROBABILITY</span>
                   <div className="flex-1 h-1 bg-border/40">
                     <div
                       className="h-full transition-all"
-                      style={{ width: `${p.confidence}%`, backgroundColor: p.orgColor + "aa" }}
+                      style={{ width: `${p.confidence ?? 0}%`, backgroundColor: p.orgColor + "aa" }}
                     />
                   </div>
-                  <span className="text-xs font-mono text-muted-foreground w-8 text-right">{p.confidence}%</span>
+                  <span className="text-xs font-mono text-muted-foreground w-20 text-right">{p.confidence === undefined ? "NOT_GIVEN" : `${p.confidence}%`}</span>
                   <a
                     href={p.sourceUrl}
                     target="_blank"
@@ -265,7 +265,7 @@ export default function AgiTracker() {
           ))}
         </div>
         <div className="text-xs font-mono text-muted-foreground border border-border/30 p-3 bg-secondary/10">
-          METHODOLOGY_NOTE: Most trackers use the Metaculus community median as their primary signal. Our tracker differs by weighting individual frontier-lab statements (Altman, Amodei, Hassabis) more heavily than crowd forecasts, on the basis that these actors have material knowledge of internal capability progress.
+          METHODOLOGY_NOTE: Most trackers use the Metaculus community median as their primary signal. Our tracker differs by combining individual frontier-lab statements (Amodei, Hassabis, Legg) with the crowd forecast, on the basis that these actors have material knowledge of internal capability progress.
         </div>
       </section>
 
@@ -278,15 +278,15 @@ export default function AgiTracker() {
         <div className="grid md:grid-cols-3 gap-4 text-xs font-mono">
           <div className="border border-border/30 p-3 space-y-1">
             <div className="text-primary font-semibold">HUANG DEFINITION</div>
-            <div className="text-muted-foreground">An AI that earns $1B from a viral app, even temporarily. By this bar: <span className="text-green-400">achieved March 2026.</span></div>
+            <div className="text-muted-foreground">An AI that can start, grow and run a successful technology company. His claim: <span className="text-green-400">achieved, March 2026.</span></div>
           </div>
           <div className="border border-border/30 p-3 space-y-1">
-            <div className="text-primary font-semibold">AMODEI / ALTMAN</div>
-            <div className="text-muted-foreground">AI that outperforms humans across most economically relevant cognitive tasks. Target: <span className="text-amber-400">2027–2029.</span></div>
+            <div className="text-primary font-semibold">AMODEI</div>
+            <div className="text-muted-foreground">A "country of geniuses in a data center": AI smarter than a Nobel laureate across most fields. Target: <span className="text-amber-400">2027–2029.</span></div>
           </div>
           <div className="border border-border/30 p-3 space-y-1">
             <div className="text-primary font-semibold">HASSABIS / LEGG</div>
-            <div className="text-muted-foreground">True general intelligence: few-shot learning, continuous learning, robust reasoning. Target: <span className="text-blue-400">2028–2031.</span></div>
+            <div className="text-muted-foreground">True general intelligence: few-shot learning, continuous learning, robust reasoning. Target: <span className="text-blue-400">2028–2029.</span></div>
           </div>
         </div>
       </section>

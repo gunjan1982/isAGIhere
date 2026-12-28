@@ -10,3 +10,5 @@ pnpm-debug.log*
 
 # Cloud Build fallback relies on the host-built frontend assets.
 !artifacts/ai-hub/dist/**
+ReplitExport_isAGIherewiki
+INPUTS

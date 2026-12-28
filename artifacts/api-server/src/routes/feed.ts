@@ -1,11 +1,15 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { feedItemsTable, peopleTable } from "@workspace/db/schema";
-import { eq, desc, count, isNull, isNotNull, and, SQL } from "drizzle-orm";
+import { eq, desc, count, isNull, isNotNull, sql, SQL } from "drizzle-orm";
 import { GetFeedQueryParams } from "@workspace/api-zod";
 import { refreshFeeds, getLastRefreshedAt } from "../lib/rss-fetcher";
+import { verifyScheduler } from "../middlewares/verifyScheduler";
 
 const router: IRouter = Router();
+
+// Undated items sort by when we fetched them; Postgres would otherwise put NULL dates first.
+const newestFirst = desc(sql`coalesce(${feedItemsTable.publishedAt}, ${feedItemsTable.fetchedAt})`);
 
 router.get("/feed", async (req, res) => {
   const parsed = GetFeedQueryParams.safeParse(req.query);
@@ -42,7 +46,7 @@ router.get("/feed", async (req, res) => {
       .from(feedItemsTable)
       .leftJoin(peopleTable, eq(feedItemsTable.personId, peopleTable.id))
       .where(where)
-      .orderBy(desc(feedItemsTable.publishedAt), desc(feedItemsTable.fetchedAt))
+      .orderBy(newestFirst, desc(feedItemsTable.id))
       .limit(limit)
       .offset(offset),
     db
@@ -85,7 +89,7 @@ router.get("/people/:id/feed", async (req, res) => {
     .from(feedItemsTable)
     .leftJoin(peopleTable, eq(feedItemsTable.personId, peopleTable.id))
     .where(eq(feedItemsTable.personId, id))
-    .orderBy(desc(feedItemsTable.publishedAt), desc(feedItemsTable.fetchedAt))
+    .orderBy(newestFirst, desc(feedItemsTable.id))
     .limit(limit);
 
   res.json(items.map((item) => ({
@@ -94,12 +98,17 @@ router.get("/people/:id/feed", async (req, res) => {
   })));
 });
 
-router.get("/feed/status", (_req, res) => {
-  const last = getLastRefreshedAt();
+router.get("/feed/status", async (_req, res) => {
+  let last = getLastRefreshedAt();
+  if (!last) {
+    // Fresh instance: fall back to the newest story we stored.
+    const [row] = await db.select({ at: feedItemsTable.fetchedAt }).from(feedItemsTable).orderBy(desc(feedItemsTable.id)).limit(1);
+    last = row?.at ?? null;
+  }
   res.json({ lastRefreshedAt: last ? last.toISOString() : null, refreshIntervalMs: 15 * 60 * 1000 });
 });
 
-router.post("/feed/refresh", async (_req, res) => {
+router.post("/feed/refresh", verifyScheduler, async (_req, res) => {
   const fetched = await refreshFeeds();
   res.json({ fetched, message: `Fetched ${fetched} new items` });
 });

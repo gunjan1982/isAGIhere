@@ -3,6 +3,10 @@ import { db } from "@workspace/db";
 import { feedItemsTable, peopleTable } from "@workspace/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { logger } from "./logger";
+import { canonicalUrl } from "./canonical-url";
+import { mapSettled } from "./concurrency";
+
+const FETCH_CONCURRENCY = 10;
 
 const parser = new Parser({
   timeout: 10000,
@@ -15,7 +19,8 @@ const parser = new Parser({
 const BING_NEWS_RSS = (query: string) =>
   `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=RSS`;
 
-const SOURCE_FEEDS: { name: string; url: string }[] = [
+// `aiOnly` feeds cover general news, so only their AI stories are kept.
+const SOURCE_FEEDS: { name: string; url: string; aiOnly?: boolean }[] = [
   { name: "Simon Willison's Weblog", url: "https://simonwillison.net/atom/everything/" },
   { name: "OpenAI News", url: "https://openai.com/news/rss.xml" },
   { name: "OpenAI Research", url: BING_NEWS_RSS("site:openai.com/research AI") },
@@ -25,16 +30,15 @@ const SOURCE_FEEDS: { name: string; url: string }[] = [
   { name: "The Batch (DeepLearning.AI)", url: BING_NEWS_RSS("deeplearning.ai \"the batch\" newsletter") },
   { name: "Latent Space", url: "https://www.latent.space/feed" },
   { name: "The Neuron", url: BING_NEWS_RSS("\"The Neuron\" AI newsletter daily") },
-  { name: "AlphaSignal", url: "https://alphasignal.substack.com/feed" },
   { name: "Ben's Bites", url: "https://www.bensbites.com/feed" },
   { name: "TLDR AI", url: "https://tldr.tech/api/rss/ai" },
   { name: "3Blue1Brown", url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCYO_jab_esuFRV4b17AJtAw" },
   // News Websites
   { name: "Reuters AI", url: BING_NEWS_RSS("site:reuters.com/technology/artificial-intelligence AI") },
-  { name: "The Information AI", url: BING_NEWS_RSS("site:theinformation.com/topics/ai") },
-  { name: "Financial Times AI", url: BING_NEWS_RSS("site:ft.com/artificial-intelligence AI") },
-  { name: "Bloomberg AI", url: BING_NEWS_RSS("site:bloomberg.com/ai artificial intelligence") },
-  { name: "Semafor Technology", url: BING_NEWS_RSS("site:semafor.com/vertical/tech AI") },
+  { name: "The Information AI", url: "https://www.theinformation.com/feed", aiOnly: true },
+  { name: "Financial Times AI", url: "https://www.ft.com/artificial-intelligence?format=rss" },
+  { name: "Bloomberg AI", url: "https://feeds.bloomberg.com/technology/news.rss", aiOnly: true },
+  { name: "Semafor Technology", url: "https://www.semafor.com/rss.xml", aiOnly: true },
   { name: "Google Research Blog", url: "https://research.google/blog/rss" },
   { name: "The Verge - AI", url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml" },
   { name: "WIRED - AI", url: "https://www.wired.com/feed/tag/ai/latest/rss" },
@@ -44,9 +48,9 @@ const SOURCE_FEEDS: { name: string; url: string }[] = [
   { name: "KDnuggets", url: "https://www.kdnuggets.com/feed/" },
   { name: "Hacker News - AI", url: "https://hnrss.org/newest?q=AI+LLM+machine+learning&count=20" },
   // Research & Company Blogs
-  { name: "Quanta Magazine AI", url: BING_NEWS_RSS("site:quantamagazine.org/tag/artificial-intelligence AI") },
+  { name: "Quanta Magazine AI", url: "https://www.quantamagazine.org/feed/", aiOnly: true },
   { name: "Nature Machine Intelligence", url: "https://www.nature.com/natmachintell.rss" },
-  { name: "Scientific American AI", url: BING_NEWS_RSS("site:scientificamerican.com/artificial-intelligence AI") },
+  { name: "Scientific American AI", url: "http://rss.sciam.com/ScientificAmerican-Global", aiOnly: true },
   { name: "Communications of the ACM AI/ML", url: BING_NEWS_RSS("site:cacm.acm.org/category/artificial-intelligence-machine-learning") },
   { name: "Meta AI Blog", url: BING_NEWS_RSS("site:ai.meta.com/blog AI") },
   { name: "Microsoft Research Blog", url: "https://www.microsoft.com/en-us/research/feed/" },
@@ -70,12 +74,19 @@ const SOURCE_FEEDS: { name: string; url: string }[] = [
   { name: "Stanford AI Index", url: BING_NEWS_RSS("site:hai.stanford.edu/ai-index") },
   { name: "Brookings AI & Emerging Technology", url: BING_NEWS_RSS("site:brookings.edu/projects/artificial-intelligence-and-emerging-technology-initiative") },
   { name: "Lawfare AI", url: BING_NEWS_RSS("site:lawfaremedia.org artificial intelligence") },
-  { name: "CSET Publications", url: BING_NEWS_RSS("site:cset.georgetown.edu/publications AI") },
-  { name: "NIST AI", url: BING_NEWS_RSS("site:nist.gov/artificial-intelligence") },
+  { name: "CSET Publications", url: "https://cset.georgetown.edu/feed/", aiOnly: true },
+  { name: "NIST AI", url: "https://www.nist.gov/news-events/news/rss.xml", aiOnly: true },
   { name: "OECD.AI", url: BING_NEWS_RSS("site:oecd.ai") },
-  { name: "EU AI Office", url: BING_NEWS_RSS("site:digital-strategy.ec.europa.eu/en/policies/ai-office") },
+  { name: "EU AI Office", url: "https://digital-strategy.ec.europa.eu/en/rss.xml", aiOnly: true },
   { name: "Mistral Blog", url: BING_NEWS_RSS("Mistral AI model release") },
 ];
+
+const AI_TERMS =
+  /\b(AI|A\.I\.|AGI|LLMs?|GPT|ChatGPT|OpenAI|Anthropic|Claude|Gemini|DeepMind|Nvidia|chatbots?|artificial intelligence|machine learning|deep learning|neural networks?|language models?)\b/i;
+
+function isAboutAI(item: Parser.Item): boolean {
+  return AI_TERMS.test(`${item.title ?? ""} ${item.contentSnippet ?? ""}`);
+}
 
 function extractImage(item: Parser.Item & { mediaContent?: { $?: { url?: string } }; mediaThumbnail?: { $?: { url?: string } } }): string | null {
   if (item.mediaContent?.["$"]?.url) return item.mediaContent["$"].url;
@@ -102,6 +113,15 @@ async function fetchFeed(url: string, label: string): Promise<Parser.Item[]> {
   }
 }
 
+function parsePublished(item: Parser.Item): Date | null {
+  const raw = item.isoDate ?? item.pubDate;
+  if (!raw) return null;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  // A future date would pin the story to the top of the feed.
+  return date.getTime() > Date.now() ? new Date() : date;
+}
+
 async function upsertItems(
   items: Parser.Item[],
   personId: number | null,
@@ -111,6 +131,7 @@ async function upsertItems(
   let inserted = 0;
   for (const item of items.slice(0, 20)) {
     if (!item.link || !item.title) continue;
+    const url = canonicalUrl(item.link);
 
     try {
       await db
@@ -118,12 +139,12 @@ async function upsertItems(
         .values({
           personId: personId ?? undefined,
           title: item.title,
-          url: item.link,
+          url,
           description: item.contentSnippet?.slice(0, 400) ?? item.summary?.slice(0, 400) ?? null,
           sourceName,
-          sourceUrl: extractSourceName(item.link) ? `https://${extractSourceName(item.link)}` : null,
+          sourceUrl: extractSourceName(url) ? `https://${extractSourceName(url)}` : null,
           imageUrl: extractImage(item as Parameters<typeof extractImage>[0]),
-          publishedAt: item.pubDate ? new Date(item.pubDate) : item.isoDate ? new Date(item.isoDate) : null,
+          publishedAt: parsePublished(item),
           type,
         })
         .onConflictDoUpdate({
@@ -147,7 +168,15 @@ export function getLastRefreshedAt(): Date | null {
   return _lastRefreshedAt;
 }
 
-export async function refreshFeeds(): Promise<number> {
+let _inFlight: Promise<number> | null = null;
+
+/** Overlapping callers share one refresh instead of stacking up. */
+export function refreshFeeds(): Promise<number> {
+  _inFlight ??= runRefresh().finally(() => { _inFlight = null; });
+  return _inFlight;
+}
+
+async function runRefresh(): Promise<number> {
   logger.info("Starting RSS feed refresh...");
   let personTotal = 0;
   let sourceTotal = 0;
@@ -156,15 +185,13 @@ export async function refreshFeeds(): Promise<number> {
   const people = await db.select({ id: peopleTable.id, name: peopleTable.name }).from(peopleTable);
   logger.info({ count: people.length }, "Fetching Bing News for tracked people");
 
-  const personResults = await Promise.allSettled(
-    people.map(async (person) => {
+  const personResults = await mapSettled(people, FETCH_CONCURRENCY, async (person) => {
       const query = `"${person.name}" AI`;
       const items = await fetchFeed(BING_NEWS_RSS(query), person.name);
       const count = await upsertItems(items, person.id, "Bing News", "news");
       if (count > 0) logger.info({ person: person.name, personId: person.id, count }, "Upserted person feed items");
       return count;
-    })
-  );
+    });
 
   for (const r of personResults) {
     if (r.status === "fulfilled") personTotal += r.value;
@@ -172,12 +199,11 @@ export async function refreshFeeds(): Promise<number> {
   }
 
   // Fetch curated source RSS feeds (not person-specific)
-  const sourceResults = await Promise.allSettled(
-    SOURCE_FEEDS.map(async ({ name, url }) => {
-      const items = await fetchFeed(url, name);
+  const sourceResults = await mapSettled(SOURCE_FEEDS, FETCH_CONCURRENCY, async ({ name, url, aiOnly }) => {
+      const fetched = await fetchFeed(url, name);
+      const items = aiOnly ? fetched.filter(isAboutAI) : fetched;
       return upsertItems(items, null, name, "article");
-    })
-  );
+    });
 
   for (const r of sourceResults) {
     if (r.status === "fulfilled") sourceTotal += r.value;
@@ -185,7 +211,7 @@ export async function refreshFeeds(): Promise<number> {
   }
 
   const total = personTotal + sourceTotal;
-  _lastRefreshedAt = new Date();
+  if (total > 0) _lastRefreshedAt = new Date();
   logger.info({ total, personTotal, sourceTotal, peopleCount: people.length }, "Feed refresh complete");
   return total;
 }

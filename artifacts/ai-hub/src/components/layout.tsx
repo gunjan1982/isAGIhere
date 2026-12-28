@@ -4,6 +4,7 @@ import { Users, Radio, MessageSquare, Terminal, Activity, BrainCircuit, BookOpen
 import { PREDICTIONS, computeComposite } from "@/lib/agi";
 import { useUser, useClerk, Show } from "@clerk/react";
 import { useTheme } from "next-themes";
+import { useQuery } from "@tanstack/react-query";
 import { SignupNudge } from "./signup-nudge";
 import { usePageTracking } from "@/lib/useAnalytics";
 
@@ -145,6 +146,16 @@ export function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const countdown = useAgiCountdown();
   usePageTracking();
+  const { data: feedStatus } = useQuery<{ lastRefreshedAt: string | null }>({
+    queryKey: ["feed-status"],
+    queryFn: async () => {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/feed/status`);
+      if (!res.ok) throw new Error("Failed to load feed status");
+      return res.json();
+    },
+    staleTime: 5 * 60_000,
+  });
+  const lastRefreshed = feedStatus?.lastRefreshedAt?.split("T")[0] ?? "UNKNOWN";
 
   const navItems = [
     { href: "/", label: "Hub", icon: Terminal },
@@ -169,43 +180,14 @@ export function Layout({ children }: { children: ReactNode }) {
                 alt="AI Water Cooler"
                 className="h-8 w-8 object-contain group-hover:scale-105 transition-transform"
               />
-              <span className="font-mono font-bold tracking-tight text-lg">AI_WATER_COOLER</span>
+              <span className="hidden sm:inline font-mono font-bold tracking-tight text-lg">AI_WATER_COOLER</span>
             </Link>
-            
-            <nav className="hidden md:flex items-center gap-1">
-              {navItems.map((item) => {
-                const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
-                const isHighlight = (item as { highlight?: boolean }).highlight;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center gap-2 px-3 py-1.5 text-sm font-medium transition-all ${
-                      isActive
-                        ? "text-primary bg-primary/10 border border-primary/20"
-                        : isHighlight
-                        ? "text-primary border border-primary/40 bg-primary/5 hover:bg-primary/15"
-                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-                    }`}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    {item.label}
-                    {isHighlight && !isActive && (
-                      <span className="relative flex h-1.5 w-1.5 ml-0.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-primary" />
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
           </div>
           
           <div className="flex items-center gap-2">
             <Link
               href="/admin"
-              className={`flex items-center gap-1.5 border px-3 py-1.5 text-sm font-mono font-medium transition-all ${
+              className={`hidden md:flex items-center gap-1.5 border px-3 py-1.5 text-sm font-mono font-medium transition-all ${
                 location.startsWith("/admin")
                   ? "border-primary/50 bg-primary/10 text-primary"
                   : "border-border/50 text-muted-foreground hover:border-primary/50 hover:text-primary"
@@ -225,7 +207,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <ThemeToggle />
             <Link
               href="/agi"
-              className="group flex items-center gap-2 border border-primary/40 bg-primary/5 hover:bg-primary/15 hover:border-primary/70 px-3 py-1.5 transition-all"
+              className="group hidden sm:flex items-center gap-2 border border-primary/40 bg-primary/5 hover:bg-primary/15 hover:border-primary/70 px-3 py-1.5 transition-all"
               title="Is AGI Here? — click to see the tracker"
             >
               <span className="relative flex h-1.5 w-1.5 shrink-0">
@@ -242,9 +224,9 @@ export function Layout({ children }: { children: ReactNode }) {
       
       <SignupNudge />
 
-      {/* Mobile Nav */}
-      <div className="md:hidden border-b border-border/50 bg-secondary/20">
-        <div className="flex overflow-x-auto p-2 gap-2">
+      {/* Main nav: its own row, scrolls sideways when it does not fit */}
+      <nav className="border-b border-border/50 bg-secondary/20">
+        <div className="container mx-auto flex overflow-x-auto gap-1 px-2 py-2 md:px-5 [scrollbar-width:none]">
           {navItems.map((item) => {
              const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
              return (
@@ -254,6 +236,8 @@ export function Layout({ children }: { children: ReactNode }) {
                  className={`flex items-center gap-2 px-3 py-1.5 text-sm font-medium shrink-0 ${
                    isActive
                      ? "text-primary bg-primary/10 border border-primary/20"
+                     : item.highlight
+                     ? "text-primary border border-primary/40 bg-primary/5 hover:bg-primary/15"
                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
                  }`}
                >
@@ -274,7 +258,7 @@ export function Layout({ children }: { children: ReactNode }) {
             Admin
           </Link>
         </div>
-      </div>
+      </nav>
 
       <main className="flex-1 container mx-auto px-4 md:px-8 py-8">
         {children}
@@ -282,7 +266,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <footer className="border-t border-border/50 py-6 text-center text-xs font-mono text-muted-foreground">
         <div className="container mx-auto">
-          <p>DATA_STREAM: ACTIVE | LAST_UPDATE: {new Date().toISOString().split('T')[0]}</p>
+          <p>DATA_STREAM: ACTIVE | LAST_UPDATE: {lastRefreshed}</p>
         </div>
       </footer>
     </div>
