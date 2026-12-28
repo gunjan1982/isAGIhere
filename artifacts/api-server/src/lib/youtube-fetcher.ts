@@ -4,7 +4,29 @@ import { interviewsTable, peopleTable, sourcesTable } from "@workspace/db/schema
 import { isNotNull, eq, and } from "drizzle-orm";
 import { logger } from "./logger";
 
-const parser = new Parser({ timeout: 10000 });
+type YouTubeItem = Parser.Item & { mediaGroup?: { "media:description"?: string[] } };
+
+const parser = new Parser<Record<string, never>, YouTubeItem>({
+  timeout: 10000,
+  customFields: { item: [["media:group", "mediaGroup"]] },
+});
+
+// YouTube puts the video description in media:group, not in the standard content fields.
+function videoDescription(item: YouTubeItem): string {
+  return item.mediaGroup?.["media:description"]?.[0] ?? "";
+}
+
+// YouTube's feed endpoint intermittently returns 5xx for valid channels.
+async function fetchChannel(rssUrl: string): Promise<YouTubeItem[]> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return (await parser.parseURL(rssUrl)).items ?? [];
+    } catch (err) {
+      if (attempt === 3 || /Status code 4\d\d/.test(String(err))) throw err;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    }
+  }
+}
 
 const YT_CHANNEL_RSS = (channelId: string) =>
   `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
@@ -46,10 +68,11 @@ function isShortsUrl(url: string): boolean {
   return url.includes("/shorts/");
 }
 
-function isPrimaryInterviewLike(title: string, description: string, videoUrl: string, matchedTrackedPerson: boolean): boolean {
+// Uses the title only: full descriptions mention "clips", "review" etc. and would reject real interviews.
+function isPrimaryInterviewLike(title: string, videoUrl: string, matchedTrackedPerson: boolean): boolean {
   if (isShortsUrl(videoUrl)) return false;
-  const text = (title + " " + description).toLowerCase();
-  const normalized = normalize(title + " " + description);
+  const text = title.toLowerCase();
+  const normalized = normalize(title);
   if (NON_PRIMARY_KEYWORDS.some((kw) => text.includes(kw))) return false;
 
   const hasInterviewShape =
@@ -112,10 +135,9 @@ export async function fetchPersonInterviews(): Promise<number> {
   const results = await Promise.allSettled(
     nonHostPeople.map(async (person: { id: number; name: string; youtubeChannelId: string | null }) => {
       const rssUrl = YT_CHANNEL_RSS(person.youtubeChannelId!);
-      let items: Parser.Item[];
+      let items: YouTubeItem[];
       try {
-        const feed = await parser.parseURL(rssUrl);
-        items = feed.items ?? [];
+        items = await fetchChannel(rssUrl);
       } catch (err) {
         logger.warn({ rssUrl, name: person.name, err }, "Failed to fetch YouTube RSS");
         return;
@@ -127,8 +149,8 @@ export async function fetchPersonInterviews(): Promise<number> {
         if (!videoId) continue;
 
         const title = item.title ?? "";
-        const description = item.contentSnippet ?? item.content ?? "";
-        if (!isPrimaryInterviewLike(title, description, videoUrl, true)) continue;
+        const description = videoDescription(item);
+        if (!isPrimaryInterviewLike(title, videoUrl, true)) continue;
 
         const thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
@@ -208,10 +230,9 @@ export async function fetchInterviewerChannels(): Promise<number> {
   const results = await Promise.allSettled(
     channels.map(async (channel: { id: number; name: string; youtubeChannelId: string | null }) => {
       const rssUrl = YT_CHANNEL_RSS(channel.youtubeChannelId!);
-      let items: Parser.Item[];
+      let items: YouTubeItem[];
       try {
-        const feed = await parser.parseURL(rssUrl);
-        items = feed.items ?? [];
+        items = await fetchChannel(rssUrl);
       } catch (err) {
         logger.warn({ rssUrl, name: channel.name, err }, "Failed to fetch interviewer channel RSS");
         return;
@@ -223,9 +244,9 @@ export async function fetchInterviewerChannels(): Promise<number> {
         if (!videoId) continue;
 
         const title = item.title ?? "";
-        const description = item.contentSnippet ?? item.content ?? "";
+        const description = videoDescription(item);
         const matchedPersonId = matchTrackedPerson(title, allPeople, channel.name);
-        if (!isPrimaryInterviewLike(title, description, videoUrl, matchedPersonId !== null)) continue;
+        if (!isPrimaryInterviewLike(title, videoUrl, matchedPersonId !== null)) continue;
 
         const thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 

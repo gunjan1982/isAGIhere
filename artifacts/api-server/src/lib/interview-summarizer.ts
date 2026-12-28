@@ -1,7 +1,7 @@
 import { GoogleAuth } from "google-auth-library";
 import { db } from "@workspace/db";
 import { interviewsTable } from "@workspace/db/schema";
-import { isNull, isNotNull, and, eq, desc } from "drizzle-orm";
+import { isNull, and, eq, gte, desc, sql, type Column } from "drizzle-orm";
 import { logger } from "./logger";
 
 // Uses Application Default Credentials on Cloud Run (no API key needed).
@@ -59,11 +59,15 @@ Rules:
 - If the description is too short to analyze, return null for all fields
 `;
 
+// Too little text to summarise honestly, so do not ask.
+const MIN_DESCRIPTION_LENGTH = 80;
+const length = (column: Column) => sql<number>`length(${column})`;
+
 export async function generateMissingSummaries(batchSize = 5): Promise<number> {
   const pending = await db
     .select()
     .from(interviewsTable)
-    .where(and(isNull(interviewsTable.aiSummary), isNotNull(interviewsTable.description)))
+    .where(and(isNull(interviewsTable.aiSummary), gte(length(interviewsTable.description), MIN_DESCRIPTION_LENGTH)))
     .orderBy(desc(interviewsTable.publishedAt))
     .limit(batchSize);
 
