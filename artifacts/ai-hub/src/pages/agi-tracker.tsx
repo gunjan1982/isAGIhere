@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { ExternalLink } from "lucide-react";
-import { PREDICTIONS, PREDICTIONS_REVIEWED, computeComposite } from "@/lib/agi";
+import { PREDICTIONS, ASI_PREDICTIONS, PREDICTIONS_REVIEWED, RECENCY_HALF_LIFE_DAYS, computeComposite, effectiveWeight } from "@/lib/agi";
 
 function daysBetween(a: Date, b: Date): number {
   return Math.round((a.getTime() - b.getTime()) / (1000 * 60 * 60 * 24));
@@ -49,7 +49,7 @@ function formatDate(date: Date): string {
 }
 
 function getVerdict(days: number): { label: string; color: string; sub: string } {
-  if (days <= 0) return { label: "AGI IS HERE", color: "#22c55e", sub: "at least by one definition" };
+  if (days <= 0) return { label: "ALREADY HERE", color: "#22c55e", sub: "at least by one definition" };
   if (days < 365) return { label: "IMMINENT", color: "#f97316", sub: "< 1 year by weighted consensus" };
   if (days < 730) return { label: "CLOSE", color: "#f59e0b", sub: "1–2 years by weighted consensus" };
   if (days < 1460) return { label: "APPROACHING", color: "#d97706", sub: "2–4 years by weighted consensus" };
@@ -64,8 +64,13 @@ export default function AgiTracker() {
     return () => clearInterval(t);
   }, []);
 
-  const composite = computeComposite(PREDICTIONS, now);
-  const verdict = getVerdict(composite);
+  const clocks = [
+    { id: "AGI", name: "AGI_CLOCK", definition: "AI that matches people across most thinking tasks", predictions: PREDICTIONS },
+    { id: "ASI", name: "ASI_CLOCK", definition: "AI far beyond the best people at nearly everything", predictions: ASI_PREDICTIONS },
+  ].map((c) => {
+    const composite = computeComposite(c.predictions, now);
+    return { ...c, composite, verdict: getVerdict(composite) };
+  });
 
   return (
     <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -83,39 +88,37 @@ export default function AgiTracker() {
           IS_AGI_HERE<span className="text-primary">?</span>
         </h1>
         <p className="text-muted-foreground font-mono text-sm max-w-2xl leading-relaxed">
-          A weighted composite of public statements from AI lab CEOs, founders, and researchers. The countdown is live; the predictions behind it are reviewed by hand against their sources.
+          The AI Water Cooler AGI Clock and ASI Clock: weighted averages of public forecasts from AI lab leaders, researchers and forecasters. The countdowns are live; the forecasts behind them are reviewed by hand against their sources. They show what these people say, not when it will happen.
         </p>
       </section>
 
-      {/* Big counter */}
-      <section className="border border-border/50 bg-card p-8 md:p-12 text-center relative overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-5"
-          style={{
-            backgroundImage: `repeating-linear-gradient(0deg, transparent, transparent 30px, ${verdict.color}30 30px, ${verdict.color}30 31px)`,
-          }}
-        />
-        <div className="relative z-10 space-y-4">
-          <div className="font-mono text-xs text-muted-foreground tracking-widest">WEIGHTED_COMPOSITE_CONSENSUS</div>
-          <div
-            className="text-7xl md:text-9xl font-bold font-mono tabular-nums"
-            style={{ color: verdict.color }}
-          >
-            {composite <= 0 ? "0" : composite.toLocaleString()}
-          </div>
-          <div className="text-2xl font-mono text-muted-foreground">
-            {composite <= 0 ? "days" : composite === 1 ? "day" : "days"}
-          </div>
-          <div className="pt-4 space-y-1">
-            <div className="text-3xl font-bold font-mono" style={{ color: verdict.color }}>
-              {verdict.label}
+      {/* The two clocks */}
+      <section className="grid md:grid-cols-2 gap-4">
+        {clocks.map((c) => (
+          <div key={c.id} className="border border-border/50 bg-card p-6 md:p-8 text-center relative overflow-hidden">
+            <div
+              className="absolute inset-0 opacity-5"
+              style={{
+                backgroundImage: `repeating-linear-gradient(0deg, transparent, transparent 30px, ${c.verdict.color}30 30px, ${c.verdict.color}30 31px)`,
+              }}
+            />
+            <div className="relative z-10 space-y-3">
+              <h2 className="font-mono text-sm font-bold text-primary tracking-widest">{c.name}</h2>
+              <p className="font-mono text-xs text-muted-foreground">{c.definition}</p>
+              <div className="text-6xl lg:text-8xl font-bold font-mono tabular-nums" style={{ color: c.verdict.color }}>
+                {Math.max(0, c.composite).toLocaleString()}
+              </div>
+              <div className="text-xl font-mono text-muted-foreground">{c.composite === 1 ? "day" : "days"}</div>
+              <div className="pt-2 space-y-1">
+                <div className="text-2xl font-bold font-mono" style={{ color: c.verdict.color }}>{c.verdict.label}</div>
+                <div className="text-sm font-mono text-muted-foreground">{c.verdict.sub}</div>
+              </div>
+              <div className="text-xs font-mono text-muted-foreground border-t border-border/30 mt-4 pt-4">
+                Average target: {formatDate(new Date(now.getTime() + c.composite * 86400000))}
+              </div>
             </div>
-            <div className="text-sm font-mono text-muted-foreground">{verdict.sub}</div>
           </div>
-          <div className="pt-2 text-xs font-mono text-muted-foreground border-t border-border/30 mt-4 pt-4">
-            Composite AGI target: {formatDate(new Date(now.getTime() + composite * 86400000))} &nbsp;|&nbsp; As of {now.toUTCString()}
-          </div>
-        </div>
+        ))}
       </section>
 
       {/* Algorithm explanation */}
@@ -124,40 +127,48 @@ export default function AgiTracker() {
         <div className="grid md:grid-cols-2 gap-4 text-sm font-mono text-muted-foreground">
           <div className="space-y-2">
             <div className="text-foreground font-semibold">Algorithm</div>
-            <p>For each prediction: take the midpoint of the expert's stated window and convert it to <span className="text-primary">days from today</span>. Apply a <span className="text-primary">credibility weight</span> (our editorial judgement, based on proximity to frontier AI development). Compute the weighted average. Predictions whose date has passed drop out. Special cases (Huang, Altman) are shown but excluded because they use narrower definitions.</p>
+            <p>For each prediction: take the forecast's median, or the midpoint of the stated window, and convert it to <span className="text-primary">days from today</span>. Apply a <span className="text-primary">credibility weight</span> (our editorial judgement, based on proximity to frontier AI development). A statement then counts for <span className="text-primary">half as much every {RECENCY_HALF_LIFE_DAYS} days</span>, so recent ones lead. "Within N years" is counted as the full N years. Forecasts whose date has passed drop out. On the AGI Clock, Huang and Altman are shown but excluded because they use narrower definitions.</p>
           </div>
           <div className="space-y-2">
-            <div className="text-foreground font-semibold">Weights (0–1.5)</div>
+            <div className="text-foreground font-semibold">Share of each clock today</div>
             <div className="space-y-1 text-xs">
-              {PREDICTIONS.filter((p) => p.weight > 0).map((p) => (
-                <div key={p.id} className="flex items-center justify-between gap-4">
-                  <span className="text-muted-foreground">{p.person}</span>
-                  <div className="flex items-center gap-2 flex-1">
-                    <div className="flex-1 h-1.5 bg-border/50">
-                      <div
-                        className="h-full bg-primary/60"
-                        style={{ width: `${(p.weight / 1.5) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-primary w-6 text-right">{p.weight}</span>
+              {clocks.map((c) => {
+                const active = c.predictions.filter((p) => p.weight > 0 && p.targetDate !== null && p.targetDate >= now);
+                const total = active.reduce((s, p) => s + effectiveWeight(p, now), 0);
+                return (
+                  <div key={c.id} className="space-y-1 pb-2">
+                    <div className="text-primary">{c.name}</div>
+                    {active.map((p) => {
+                      const share = Math.round((effectiveWeight(p, now) / total) * 100);
+                      return (
+                        <div key={p.id} className="flex items-center justify-between gap-4">
+                          <span className="w-36 shrink-0 text-muted-foreground">{p.person}</span>
+                          <div className="flex-1 h-1.5 bg-border/50">
+                            <div className="h-full bg-primary/60" style={{ width: `${share}%` }} />
+                          </div>
+                          <span className="text-primary w-8 text-right">{share}%</span>
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
       </section>
 
       {/* Prediction breakdown */}
-      <section className="space-y-4">
+      {clocks.map((c) => (
+      <section key={c.id} className="space-y-4">
         <h2 className="text-xl font-bold font-mono text-foreground flex items-center gap-2 border-b border-border/50 pb-2">
-          SIGNAL_BREAKDOWN — EXPERT_PREDICTIONS
+          {c.name} — FORECASTS
         </h2>
 
         <div className="space-y-3">
-          {PREDICTIONS.map((p) => {
-            const daysAway = p.agiDate ? daysBetween(p.agiDate, now) : 0;
-            const isOverdue = daysAway < 0 && p.agiDate !== null;
+          {[...c.predictions].sort((x, y) => y.statementDate.localeCompare(x.statementDate)).map((p) => {
+            const daysAway = p.targetDate ? daysBetween(p.targetDate, now) : 0;
+            const isOverdue = daysAway < 0 && p.targetDate !== null;
             return (
               <div
                 key={p.id}
@@ -196,9 +207,9 @@ export default function AgiTracker() {
                   <div className="text-right shrink-0">
                     <div
                       className="text-2xl font-bold font-mono tabular-nums"
-                      style={{ color: p.agiDate === null ? "#22c55e" : isOverdue ? "#ef4444" : p.orgColor }}
+                      style={{ color: p.targetDate === null ? "#22c55e" : isOverdue ? "#ef4444" : p.orgColor }}
                     >
-                      {p.agiDate === null ? "NOW" : isOverdue ? `${Math.abs(daysAway)}d late` : formatDays(daysAway)}
+                      {p.targetDate === null ? "NOW" : isOverdue ? `${Math.abs(daysAway)}d late` : formatDays(daysAway)}
                     </div>
                     <div className="text-xs font-mono text-muted-foreground">{p.daysNote}</div>
                   </div>
@@ -240,6 +251,7 @@ export default function AgiTracker() {
           })}
         </div>
       </section>
+      ))}
 
       {/* Other trackers */}
       <section className="space-y-4">
@@ -265,7 +277,7 @@ export default function AgiTracker() {
           ))}
         </div>
         <div className="text-xs font-mono text-muted-foreground border border-border/30 p-3 bg-secondary/10">
-          METHODOLOGY_NOTE: Most trackers use the Metaculus community median as their primary signal. Our tracker differs by combining individual frontier-lab statements (Amodei, Hassabis, Legg) with the crowd forecast, on the basis that these actors have material knowledge of internal capability progress.
+          METHODOLOGY_NOTE: Most trackers use the Metaculus community median as their primary signal. Our tracker differs by combining individual statements (Amodei, Hassabis, Legg, Lifland) with the crowd forecast, on the basis that these actors have material knowledge of internal capability progress.
         </div>
       </section>
 
@@ -273,7 +285,7 @@ export default function AgiTracker() {
       <section className="border border-border/50 bg-secondary/5 p-6 space-y-4">
         <h2 className="font-mono text-sm font-bold text-primary tracking-widest">THE_DEFINITION_PROBLEM</h2>
         <p className="text-sm font-mono text-muted-foreground leading-relaxed">
-          The biggest variable in any AGI tracker is the definition. Predictions diverge not just in timing but in what they are predicting:
+          AGI matches people across most thinking tasks; ASI goes far beyond the best people. No definition is agreed, so forecasts diverge not just in timing but in what they are predicting:
         </p>
         <div className="grid md:grid-cols-3 gap-4 text-xs font-mono">
           <div className="border border-border/30 p-3 space-y-1">
@@ -282,7 +294,7 @@ export default function AgiTracker() {
           </div>
           <div className="border border-border/30 p-3 space-y-1">
             <div className="text-primary font-semibold">AMODEI</div>
-            <div className="text-muted-foreground">A "country of geniuses in a data center": AI smarter than a Nobel laureate across most fields. Target: <span className="text-amber-400">2027–2029.</span></div>
+            <div className="text-muted-foreground">A "country of geniuses in a data center": AI smarter than a Nobel laureate across most fields. Target: <span className="text-amber-400">2027–2028.</span></div>
           </div>
           <div className="border border-border/30 p-3 space-y-1">
             <div className="text-primary font-semibold">HASSABIS / LEGG</div>

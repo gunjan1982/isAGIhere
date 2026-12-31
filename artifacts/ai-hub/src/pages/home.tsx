@@ -7,7 +7,8 @@ import { FeedCard } from "@/components/feed-card";
 import { JourneyGrid } from "@/components/journey-grid";
 import { InterviewCard, type InterviewItem } from "@/components/interview-card";
 import { useState, useEffect, useRef } from "react";
-import { PREDICTIONS, computeComposite } from "@/lib/agi";
+import { PREDICTIONS, ASI_PREDICTIONS } from "@/lib/agi";
+import { useClock } from "@/hooks/use-clock";
 import { VisitorHeatmap } from "@/components/visitor-heatmap";
 import { useQuery } from "@tanstack/react-query";
 
@@ -42,26 +43,6 @@ function useLatestInterviews() {
     },
     staleTime: 5 * 60_000,
   });
-}
-
-function useAgiCountdown() {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const midnight = new Date(now);
-  midnight.setHours(0, 0, 0, 0);
-  const compositeDays = computeComposite(PREDICTIONS, midnight);
-  const targetMs = midnight.getTime() + compositeDays * 24 * 60 * 60 * 1000;
-  const diffMs = Math.max(0, targetMs - now.getTime());
-  const totalSecs = Math.floor(diffMs / 1000);
-  const days = Math.floor(totalSecs / 86400);
-  const hours = Math.floor((totalSecs % 86400) / 3600);
-  const mins = Math.floor((totalSecs % 3600) / 60);
-  const secs = totalSecs % 60;
-  const pad = (n: number, len = 2) => String(n).padStart(len, "0");
-  return { days: pad(days, 3), hours: pad(hours), mins: pad(mins), secs: pad(secs) };
 }
 
 function formatNumber(num: number) {
@@ -254,7 +235,8 @@ export default function Home() {
   const { data: featured, isLoading: isFeaturedLoading } = useGetFeatured();
   const spotlightPeople: SpotlightPerson[] = (featured as any)?.spotlightPeople ?? [];
 
-  const countdown = useAgiCountdown();
+  const countdown = useClock(PREDICTIONS);
+  const asi = useClock(ASI_PREDICTIONS);
   const feedMinsAgo = useFeedStatus();
   const scrollRef = useRef<HTMLDivElement>(null);
   const { data: interviewsData, isLoading: isInterviewsLoading } = useLatestInterviews();
@@ -289,7 +271,7 @@ export default function Home() {
           {/* Right: AGI countdown */}
           <Link href="/agi" className="group flex flex-col items-center justify-center p-8 md:p-12 gap-3 hover:bg-primary/5 transition-colors cursor-pointer">
             <div className="text-[11px] font-mono tracking-[0.25em] text-muted-foreground group-hover:text-primary/70 transition-colors">
-              WEIGHTED_CONSENSUS_AGI_IN
+              AGI_CLOCK
             </div>
 
             <div className="flex items-end gap-1 md:gap-2">
@@ -324,6 +306,17 @@ export default function Home() {
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">SEC</span>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border/50 pt-3 font-mono">
+              <span className="text-[11px] tracking-[0.25em] text-muted-foreground">ASI_CLOCK</span>
+              <span className="text-xl md:text-2xl font-bold tabular-nums text-foreground">
+                {asi.days}:{asi.hours}:{asi.mins}:{asi.secs}
+              </span>
+            </div>
+
+            <div className="text-[10px] font-mono text-muted-foreground text-center">
+              Average of public forecasts, not a prediction of ours
             </div>
 
             <div className="flex items-center gap-2 text-[10px] font-mono text-muted-foreground group-hover:text-primary transition-colors">
