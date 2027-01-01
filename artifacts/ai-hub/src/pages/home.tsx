@@ -7,12 +7,13 @@ import { FeedCard } from "@/components/feed-card";
 import { JourneyGrid } from "@/components/journey-grid";
 import { InterviewCard, type InterviewItem } from "@/components/interview-card";
 import { useState, useEffect, useRef } from "react";
-import { PREDICTIONS, ASI_PREDICTIONS } from "@/lib/agi";
+import { PREDICTIONS, ASI_PREDICTIONS, withoutAlreadyHere } from "@/lib/agi";
 import { useClock } from "@/hooks/use-clock";
 import { VisitorHeatmap } from "@/components/visitor-heatmap";
 import { useQuery } from "@tanstack/react-query";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const AGI_WITHOUT_HERE = withoutAlreadyHere(PREDICTIONS);
 
 type ModelRatingRow = {
   provider: string;
@@ -236,6 +237,7 @@ export default function Home() {
   const spotlightPeople: SpotlightPerson[] = (featured as any)?.spotlightPeople ?? [];
 
   const countdown = useClock(PREDICTIONS);
+  const agiWithoutHere = useClock(AGI_WITHOUT_HERE);
   const asi = useClock(ASI_PREDICTIONS);
   const feedMinsAgo = useFeedStatus();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -277,35 +279,39 @@ export default function Home() {
             <div className="flex items-end gap-1 md:gap-2">
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 4.5vw, 4.5rem)" }}>
                   {countdown.days}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">DAYS</span>
               </div>
-              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 5vw, 4rem)" }}>:</span>
+              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 3.5vw, 3.5rem)" }}>:</span>
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 4.5vw, 4.5rem)" }}>
                   {countdown.hours}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">HRS</span>
               </div>
-              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 5vw, 4rem)" }}>:</span>
+              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 3.5vw, 3.5rem)" }}>:</span>
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 4.5vw, 4.5rem)" }}>
                   {countdown.mins}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">MIN</span>
               </div>
-              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 5vw, 4rem)" }}>:</span>
+              <span className="font-mono font-black text-primary/50 pb-5" style={{ fontSize: "clamp(1.5rem, 3.5vw, 3.5rem)" }}>:</span>
               <div className="flex flex-col items-center">
                 <span className="font-mono font-black tabular-nums text-primary leading-none"
-                  style={{ fontSize: "clamp(2rem, 6vw, 5rem)" }}>
+                  style={{ fontSize: "clamp(2rem, 4.5vw, 4.5rem)" }}>
                   {countdown.secs}
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground tracking-widest mt-1">SEC</span>
               </div>
+            </div>
+
+            <div className="text-xs font-mono text-muted-foreground text-center">
+              <span className="font-bold tabular-nums text-foreground">{agiWithoutHere.days} days</span> without leaders who say it's already here
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border/50 pt-3 font-mono">

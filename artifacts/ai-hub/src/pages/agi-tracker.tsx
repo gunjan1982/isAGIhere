@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { ExternalLink } from "lucide-react";
-import { PREDICTIONS, ASI_PREDICTIONS, PREDICTIONS_REVIEWED, RECENCY_HALF_LIFE_DAYS, computeComposite, effectiveWeight } from "@/lib/agi";
+import { PREDICTIONS, ASI_PREDICTIONS, PREDICTIONS_REVIEWED, RECENCY_HALF_LIFE_DAYS, computeComposite, effectiveWeight, isCounted, withoutAlreadyHere } from "@/lib/agi";
 
 function daysBetween(a: Date, b: Date): number {
   return Math.round((a.getTime() - b.getTime()) / (1000 * 60 * 60 * 24));
@@ -69,7 +69,9 @@ export default function AgiTracker() {
     { id: "ASI", name: "ASI_CLOCK", definition: "AI far beyond the best people at nearly everything", predictions: ASI_PREDICTIONS },
   ].map((c) => {
     const composite = computeComposite(c.predictions, now);
-    return { ...c, composite, verdict: getVerdict(composite) };
+    const hereCount = c.predictions.filter((p) => p.alreadyHere && isCounted(p, now)).length;
+    const withoutHere = computeComposite(withoutAlreadyHere(c.predictions), now);
+    return { ...c, composite, hereCount, withoutHere, verdict: getVerdict(composite) };
   });
 
   return (
@@ -116,6 +118,12 @@ export default function AgiTracker() {
               <div className="text-xs font-mono text-muted-foreground border-t border-border/30 mt-4 pt-4">
                 Average target: {formatDate(new Date(now.getTime() + c.composite * 86400000))}
               </div>
+              {c.hereCount > 0 && (
+                <div className="text-sm font-mono text-foreground">
+                  <span className="font-bold tabular-nums">{c.withoutHere.toLocaleString()} days</span>
+                  <span className="text-muted-foreground"> without the {c.hereCount} who say it's already here</span>
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -127,13 +135,13 @@ export default function AgiTracker() {
         <div className="grid md:grid-cols-2 gap-4 text-sm font-mono text-muted-foreground">
           <div className="space-y-2">
             <div className="text-foreground font-semibold">Algorithm</div>
-            <p>For each prediction: take the forecast's median, or the midpoint of the stated window, and convert it to <span className="text-primary">days from today</span>. Apply a <span className="text-primary">credibility weight</span> (our editorial judgement, based on proximity to frontier AI development). A statement then counts for <span className="text-primary">half as much every {RECENCY_HALF_LIFE_DAYS} days</span>, so recent ones lead. "Within N years" is counted as the full N years. Forecasts whose date has passed drop out. On the AGI Clock, Huang and Altman are shown but excluded because they use narrower definitions.</p>
+            <p>For each prediction: take the forecast's median, or the midpoint of the stated window, and convert it to <span className="text-primary">days from today</span>. Apply a <span className="text-primary">credibility weight</span> (our editorial judgement, based on proximity to frontier AI development). A statement then counts for <span className="text-primary">half as much every {RECENCY_HALF_LIFE_DAYS} days</span>, so recent ones lead. "Within N years" is counted as the full N years. Forecasts whose date has passed drop out. Anyone who says it is <span className="text-primary">already here counts as zero days</span>, whether or not others agree; the AGI Clock also shows the average without them. Altman's AGI forecast is shown but excluded because it refers to an unreleased internal system.</p>
           </div>
           <div className="space-y-2">
             <div className="text-foreground font-semibold">Share of each clock today</div>
             <div className="space-y-1 text-xs">
               {clocks.map((c) => {
-                const active = c.predictions.filter((p) => p.weight > 0 && p.targetDate !== null && p.targetDate >= now);
+                const active = c.predictions.filter((p) => isCounted(p, now));
                 const total = active.reduce((s, p) => s + effectiveWeight(p, now), 0);
                 return (
                   <div key={c.id} className="space-y-1 pb-2">
@@ -186,6 +194,11 @@ export default function AgiTracker() {
                         <span className="text-xs font-mono text-muted-foreground border border-border/50 px-1.5 py-0.5">
                           {p.org}
                         </span>
+                        {p.alreadyHere && (
+                          <span className="text-xs font-mono text-green-400 border border-green-500/30 bg-green-500/10 px-1.5 py-0.5">
+                            SAYS IT'S HERE
+                          </span>
+                        )}
                         {p.isSpecial && (
                           <span className="text-xs font-mono text-yellow-400 border border-yellow-500/30 bg-yellow-500/10 px-1.5 py-0.5">
                             SPECIAL_CASE
@@ -290,7 +303,7 @@ export default function AgiTracker() {
         <div className="grid md:grid-cols-3 gap-4 text-xs font-mono">
           <div className="border border-border/30 p-3 space-y-1">
             <div className="text-primary font-semibold">HUANG DEFINITION</div>
-            <div className="text-muted-foreground">An AI that can start, grow and run a successful technology company. His claim: <span className="text-green-400">achieved, March 2026.</span></div>
+            <div className="text-muted-foreground">In March 2026, an AI that can start, grow and run a successful technology company. His September claim gave no definition: <span className="text-green-400">already here.</span></div>
           </div>
           <div className="border border-border/30 p-3 space-y-1">
             <div className="text-primary font-semibold">AMODEI</div>

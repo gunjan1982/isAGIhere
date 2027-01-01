@@ -1,5 +1,5 @@
 /** Date the entries below were last checked against their sources. Update it with them. */
-export const PREDICTIONS_REVIEWED = "2026-12-31";
+export const PREDICTIONS_REVIEWED = "2027-01-01";
 
 export interface Prediction {
   id: string;
@@ -16,6 +16,8 @@ export interface Prediction {
    * "Within N years" uses the full N years, the latest date the speaker allowed.
    */
   targetDate: Date | null;
+  /** The speaker says it has already arrived. Counts as zero days; `targetDate` is null. */
+  alreadyHere?: boolean;
   daysNote: string;
   /** Only set when the source itself states a probability. Never estimate one. */
   confidence?: number;
@@ -76,16 +78,46 @@ export const PREDICTIONS: Prediction[] = [
     person: "Jensen Huang",
     org: "Nvidia",
     orgColor: "#76b900",
-    statementDate: "2026-03-23",
-    statementContext: "Lex Fridman Podcast #494",
-    quote: "I think it\u2019s now. I think we\u2019ve achieved AGI.",
+    statementDate: "2026-09-06",
+    statementContext: "Post on X about OpenAI's GPT-6 Astra, reported by The Next Web",
+    quote: "AGI has arrived",
     targetDate: null,
-    daysNote: "Declared already achieved",
-    weight: 0,
-    isSpecial: true,
-    specialNote:
-      "Huang was answering a narrow definition put to him: an AI that can start, grow and run a successful technology company. Excluded from composite \u2014 definition mismatch.",
-    sourceUrl: "https://lexfridman.com/jensen-huang-transcript",
+    alreadyHere: true,
+    daysNote: "Counted as zero days",
+    weight: 0.8,
+    specialNote: "Huang gave no definition or test. Nvidia sells the chips that trained the model he was praising.",
+    sourceUrl: "https://thenextweb.com/news/jensen-huang-agi-has-arrived-gpt-6-astra",
+  },
+  {
+    id: "ghodsi",
+    person: "Ali Ghodsi",
+    org: "Databricks",
+    orgColor: "#ff3621",
+    statementDate: "2026-11-17",
+    statementContext: "All-In Podcast, as summarised by Teahose",
+    quote: "Says AGI was reached last year, by the definition his Berkeley lab used around 2009\u20132010.",
+    paraphrase: true,
+    targetDate: null,
+    alreadyHere: true,
+    daysNote: "Counted as zero days",
+    weight: 0.6,
+    specialNote: "Uses an older definition of AGI than most forecasts here. Databricks sells AI software.",
+    sourceUrl: "https://www.teahose.com/podcast/All%20In/Databricks%20CEO_%20AGI%20Is%20Already%20Here,%20Why%20Companies%20Are%20Behind,%20and%20the%20Superintelligence%20Debate",
+  },
+  {
+    id: "feldman",
+    person: "Andrew Feldman",
+    org: "Cerebras",
+    orgColor: "#f97316",
+    statementDate: "2026-07-10",
+    statementContext: "All-In Podcast, reported by 24/7 Wall St. on this date",
+    quote: "By any definition we had 20 years ago, we\u2019ve hit it.",
+    targetDate: null,
+    alreadyHere: true,
+    daysNote: "Counted as zero days",
+    weight: 0.6,
+    specialNote: "Uses an older definition of AGI than most forecasts here. Cerebras sells AI chips.",
+    sourceUrl: "https://247wallst.com/investing/2026/07/10/agi-is-already-here-and-could-bring-unlimited-energy-unlimited-calories-unlimited-knowledge/",
   },
   {
     id: "legg",
@@ -220,13 +252,13 @@ export const ASI_PREDICTIONS: Prediction[] = [
     person: "Elon Musk",
     org: "xAI / Tesla",
     orgColor: "#1d9bf0",
-    statementDate: "2026-01-22",
-    statementContext: "World Economic Forum, Davos",
-    quote: "And probably 2030 or 2031\u20145 years from now\u2014AI will be smarter than all of humanity collectively.",
-    targetDate: new Date("2031-01-01"),
-    daysNote: "2030 or 2031 (midpoint)",
+    statementDate: "2026-12-25",
+    statementContext: "Post on X, reported by CellCog",
+    quote: "Digital super intelligence will exceed almost all (maybe all) humans at everything in 2027",
+    targetDate: new Date("2027-07-01"),
+    daysNote: "During 2027 (midpoint)",
     weight: 0.7,
-    sourceUrl: "https://whatsuptesla.com/2026/01/27/transcript-elon-musk-at-davos-world-economic-forum-jan-2026/",
+    sourceUrl: "https://cellcog.ai/blog/elon-musk-superintelligence-2027/",
   },
   {
     id: "asi-sutskever",
@@ -253,13 +285,25 @@ export function effectiveWeight(p: Prediction, referenceDate: Date): number {
   return p.weight * Math.pow(0.5, ageDays / RECENCY_HALF_LIFE_DAYS);
 }
 
-export function computeComposite(predictions: Prediction[], referenceDate: Date): number {
+/** Whether a statement counts towards its clock on the given date. */
+export function isCounted(p: Prediction, referenceDate: Date): boolean {
+  if (p.weight <= 0) return false;
+  if (p.alreadyHere) return true;
   // A window that has already passed says nothing about when it arrives, so it drops out.
-  const active = predictions.filter((p) => p.targetDate !== null && p.weight > 0 && p.targetDate >= referenceDate);
+  return p.targetDate !== null && p.targetDate >= referenceDate;
+}
+
+/** The same forecasts without the "it's already here" claims, for showing how far those move a clock. */
+export function withoutAlreadyHere(predictions: Prediction[]): Prediction[] {
+  return predictions.filter((p) => !p.alreadyHere);
+}
+
+export function computeComposite(predictions: Prediction[], referenceDate: Date): number {
+  const active = predictions.filter((p) => isCounted(p, referenceDate));
   if (active.length === 0) return 0;
   const totalWeight = active.reduce((s, p) => s + effectiveWeight(p, referenceDate), 0);
   const weightedSum = active.reduce((s, p) => {
-    const days = Math.round((p.targetDate!.getTime() - referenceDate.getTime()) / DAY_MS);
+    const days = p.alreadyHere ? 0 : Math.round((p.targetDate!.getTime() - referenceDate.getTime()) / DAY_MS);
     return s + days * effectiveWeight(p, referenceDate);
   }, 0);
   return Math.round(weightedSum / totalWeight);
